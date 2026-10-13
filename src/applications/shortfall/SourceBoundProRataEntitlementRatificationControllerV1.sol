@@ -6,6 +6,7 @@ import {IOnchainShortfallEntitlementReserveV1} from "../../interfaces/IOnchainSh
 import {SourceBoundProRataControllerV2} from "./SourceBoundProRataControllerV2.sol";
 import {SourceBoundProRataEntitlementAssuranceV1} from "./SourceBoundProRataEntitlementAssuranceV1.sol";
 import {IEntitlementRepresentationV1} from "../../interfaces/IEntitlementRepresentationV1.sol";
+import {IProtectedCapitalFinalizerV3} from "../../interfaces/IProtectedCapitalFinalizerV3.sol";
 
 /// @notice Atomic ratification/funding handoff for the successor entitlement profile.
 /// @dev Additive to the frozen V2 controller, whose ABI carries realizedStatementRoot.
@@ -16,7 +17,8 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
         Ratifying,
         Funded,
         Activated,
-        CancelledRefunded
+        CancelledRefunded,
+        Finalized
     }
 
     SourceBoundProRataControllerV2 public immutable preparedController;
@@ -41,6 +43,7 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
     event EntitlementRatificationFunded(bytes32 indexed operationId, bytes32 indexed receiptId, uint256 amount);
     event EntitlementOperationActivated(bytes32 indexed operationId, address indexed representation);
     event EntitlementOperationCancelledAndRefunded(bytes32 indexed operationId);
+    event ProtectedCapitalFinalized(bytes32 indexed operationId, address indexed reserve);
     event StaleEntitlementAssuranceReplaced(
         bytes32 indexed operationId,
         bytes32 indexed oldAssuranceCommitment,
@@ -191,5 +194,16 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
         IOnchainShortfallEntitlementReserveV1(address(reserve)).activateEntitlement(operationId, representation);
         state[operationId] = State.Activated;
         emit EntitlementOperationActivated(operationId, address(representation));
+    }
+
+    /// @notice Finalizes a V3 reserve after its scoped claimant operation has closed.
+    /// @dev The reserve verifies zero liability, no active holds and exact protected balance.
+    function finalizeProtectedCapital() external {
+        if (!executionCallerBound || msg.sender != executionCaller) revert OnlyExecutionCaller(msg.sender);
+        bytes32 operationId = IProtectedCapitalFinalizerV3(address(reserve)).scopedOperationId();
+        if (state[operationId] != State.Activated) revert InvalidState(state[operationId]);
+        IProtectedCapitalFinalizerV3(address(reserve)).finalizeProtectedCapital();
+        state[operationId] = State.Finalized;
+        emit ProtectedCapitalFinalized(operationId, address(reserve));
     }
 }
