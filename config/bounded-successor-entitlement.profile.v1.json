@@ -1,0 +1,69 @@
+{
+  "schema": "prf-evm.bounded-successor-entitlement-configuration-profile.v1",
+  "profileId": "source-bound-entitlement-local-demo.v1",
+  "scope": "localOnly",
+  "environment": {
+    "chainId": 31337,
+    "identity": "anvil-local"
+  },
+  "configuration": {
+    "canonicalSchema": "chain-configuration.v1",
+    "rootProducer": "PRF genesis/chain-configuration-root",
+    "canonicalInputs": [
+      "module-registry/root",
+      "verifier-registry/root",
+      "evidence-policy/root",
+      "escrow-template-registry/root",
+      "parameter-policy/root",
+      "governance-policy/root",
+      "interoperability-policy/root"
+    ],
+    "approvalState": "unresolved-canonical-artifact-required",
+    "initialEpoch": 0,
+    "initialRegistry": "canonical-empty-verifier-registry-root",
+    "successorTransition": {
+      "epoch": 1,
+      "requiresExpectedParentRoot": true,
+      "requiresExpectedParentRegistryRoot": true,
+      "allowedChangedSubroots": ["verifier-registry/root"],
+      "target": "direct-chain-instance-genesis-root",
+      "decisionRootUse": "single-use"
+    }
+  },
+  "authority": {
+    "contractType": "SewGovernanceAuthorityAdapter",
+    "role": "governor",
+    "localPrincipal": "deployment-signer",
+    "scope": "one local chain-instance genesis",
+    "sharedSewGovernance": false,
+    "publicAuthorityApproval": "required-and-unresolved"
+  },
+  "verifierProfile": {
+    "proofSystem": "groth16",
+    "programId": "source-bound-entitlement-sp1-program.v1",
+    "programVKey": "0x00d90efa52d17e54670a4248f001e4da443a938f12c55d0d414c125ba68087b9",
+    "elfSha256": "0x636330de8e7af3485aba50bd3ca4b5e024cc4f977a2bf0f2c005f711e5ffacf8",
+    "statementSchema": "prf/onchain-shortfall-allocation-binding.v1",
+    "publicValuesSchema": "prf/source-bound-entitlement-public-values.v1",
+    "publicValuesSchemaWord": "0x876f2aea9124d79f41dbdd389d498430987fa33bbb34408989849c478a7c2bde",
+    "descriptorRoot": "0x0e8b6d0eb8a46279fee6697366b2bdfa0b4aa514dacf17e9e264744d90d91c1f",
+    "entitlementPublicValuesLength": 288,
+    "verifierRuntimeCodeHash": null
+  },
+  "bindingRules": {
+    "operationConfigurationRootAndEpoch": "committed-at-preparation",
+    "admissionConfigurationRootAndEpoch": "immutable-admission-snapshot",
+    "ratificationConfigurationRootAndEpoch": "must-equal-prepared-operation",
+    "deploymentObservations": "separate-from-declared-configuration"
+  },
+  "publicReadiness": {
+    "eligible": false,
+    "required": [
+      "approved canonical chain-configuration.v1 artifact and root",
+      "approved public configuration authority and signer policy",
+      "deployed verifier address and artifact-derived runtime code hash",
+      "authenticated chain and current verifier-registry observations",
+      "non-local deployment profile and approved external asset identity"
+    ]
+  }
+}

@@ -18,7 +18,9 @@
     "source-bound-v2:generate": "ts-node scripts/generate-source-bound-v2-vectors.ts",
     "gate-e-entitlement:deploy": "bash scripts/deploy-gate-e-entitlement.sh",
     "gate-e-entitlement:witness": "bash scripts/prepare-gate-e-entitlement-witness.sh",
-    "gate-e-entitlement:fixture": "node scripts/adapt-gate-e-entitlement-fixture.mjs"
+    "gate-e-entitlement:fixture": "node scripts/adapt-gate-e-entitlement-fixture.mjs",
+    "bounded-profile:test": "node --test scripts/test-bounded-successor-profile.mjs",
+    "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a versioned local-only successor-entitlement configuration profile. The Gate E local deployment command now requires an explicit C0→C1 expected-parent transition, records declared configuration separately from observations, and rejects non-loopback RPCs, non-Anvil chain IDs, or verifier identities outside the pinned B3 profile.
+- Declared the expected parent-root/epoch transition boundary and public-readiness blockers without changing canonical configuration hashing or historical operation identities.
+
 - Replaced the active source-bound V2 verifier pin with the VKey/ELF produced from the checked-in coprocessor source and a real Groth16 proof fixture; retained the previous official circuit-template identity and proof fixture as historical records. The V2 public-values schema and semantics are unchanged.
 
 - Versioned deployable-artifact bundle 0.4.0 for the current qualified contracts, including generation-bound stale-assurance recovery interfaces; previous bundle identities remain historical releases.
