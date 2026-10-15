@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replaced the active source-bound V2 verifier pin with the VKey/ELF produced from the checked-in coprocessor source and a real Groth16 proof fixture; retained the previous official circuit-template identity and proof fixture as historical records. The V2 public-values schema and semantics are unchanged.
+
 - Versioned deployable-artifact bundle 0.4.0 for the current qualified contracts, including generation-bound stale-assurance recovery interfaces; previous bundle identities remain historical releases.
 
 - Added a local funded-entitlement refund runner using the existing operation-bound operator and recorded reserve, with exact refund/debit and terminal-state checks.
