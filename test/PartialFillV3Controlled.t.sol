@@ -247,6 +247,55 @@ contract PartialFillV3ControlledTest is Test {
         require(keccak256(bytes(vm.parseJsonString(fixture, ".proof_system"))) == keccak256("groth16"), "Groth16 required");
         return (vm.parseJsonBytes(fixture, ".proof"), vm.parseJsonBytes(fixture, ".public_values"));
     }
+    function _logProofBinding(bytes32 receipt, bytes memory proof, bytes memory values) private {
+        Adapter.SourceBoundEntitlementPublicValuesV1 memory pv = adapter.decodePublicValues(values);
+        string memory obj = "partial-fill-v3-identity";
+        vm.serializeString(obj, "programId", PROGRAM);
+        vm.serializeString(obj, "sourceStatementSchema", vm.toString(adapter.statementSchemaVersion()));
+        vm.serializeString(obj, "publicValuesSchema", vm.toString(adapter.publicValuesSchema()));
+        vm.serializeString(obj, "chainId", vm.toString(block.chainid));
+        vm.serializeAddress(obj, "token", address(token));
+        vm.serializeAddress(obj, "reserve", address(reserve));
+        vm.serializeAddress(obj, "allocator", address(allocator));
+        vm.serializeAddress(obj, "preparedController", address(prepared));
+        vm.serializeAddress(obj, "assurance", address(assurance));
+        vm.serializeAddress(obj, "ratification", address(ratification));
+        vm.serializeAddress(obj, "admission", address(admission));
+        vm.serializeAddress(obj, "registry", address(registry));
+        vm.serializeAddress(obj, "adapter", address(adapter));
+        vm.serializeAddress(obj, "verifier", address(verifier));
+        vm.serializeAddress(obj, "operator", address(operator));
+        vm.serializeBytes32(obj, "tokenCodeHash", address(token).codehash);
+        vm.serializeBytes32(obj, "reserveCodeHash", address(reserve).codehash);
+        vm.serializeBytes32(obj, "allocatorCodeHash", address(allocator).codehash);
+        vm.serializeBytes32(obj, "preparedControllerCodeHash", address(prepared).codehash);
+        vm.serializeBytes32(obj, "assuranceCodeHash", address(assurance).codehash);
+        vm.serializeBytes32(obj, "ratificationCodeHash", address(ratification).codehash);
+        vm.serializeBytes32(obj, "admissionCodeHash", address(admission).codehash);
+        vm.serializeBytes32(obj, "registryCodeHash", address(registry).codehash);
+        vm.serializeBytes32(obj, "adapterCodeHash", address(adapter).codehash);
+        vm.serializeBytes32(obj, "verifierCodeHash", address(verifier).codehash);
+        vm.serializeBytes32(obj, "operationId", OP);
+        vm.serializeBytes32(obj, "vkey", vkey);
+        vm.serializeBytes32(obj, "elfSha256", elf);
+        vm.serializeBytes32(obj, "configurationRoot", configurationRoot);
+        vm.serializeBytes32(obj, "verifierRegistryRoot", registryRoot);
+        vm.serializeBytes32(obj, "sourceRoot", sourceRoot);
+        vm.serializeBytes32(obj, "preparedOperationRoot", preparedRoot);
+        vm.serializeBytes32(obj, "reserveStateCommitment", pv.reserveStateCommitment);
+        vm.serializeBytes32(obj, "reserveCurrentCommitment", reserveRoot);
+        vm.serializeBytes32(obj, "policyRoot", reserve.policyRoot());
+        vm.serializeBytes32(obj, "admissionReceipt", receipt);
+        vm.serializeBytes32(obj, "proofSha256", sha256(proof));
+        vm.serializeBytes32(obj, "publicValuesSha256", sha256(values));
+        vm.serializeBytes32(obj, "allocationBindingRoot", pv.allocationBindingRoot);
+        vm.serializeBytes32(obj, "entitlementTableRoot", pv.evmEntitlementTableRoot);
+        vm.serializeBytes32(obj, "allocationClaimRoot", pv.allocationClaimRoot);
+        vm.serializeBytes32(obj, "representationDescriptorRoot", pv.entitlementRepresentationDescriptorRoot);
+        vm.serializeString(obj, "entitlementCount", vm.toString(pv.entitlementCount));
+        vm.serializeString(obj, "entitlementTotal", vm.toString(pv.entitlementTotal));
+        console2.log("PARTIAL_FILL_V3_IDENTITY_JSON", vm.serializeString(obj, "proofProfileVersion", "prf/source-bound-entitlement-public-values.v1"));
+    }
     function _admit(string memory name) private returns (bytes32 receipt, bytes memory values) {
         bytes memory proof; (proof, values) = _proof(name);
         Adapter.SourceBoundEntitlementPublicValuesV1 memory pv = adapter.decodePublicValues(values);
@@ -257,9 +306,18 @@ contract PartialFillV3ControlledTest is Test {
         assertEq(admission.admissionReceipt(receipt).verifierRegistryRoot, registryRoot);
     }
     function _assure() private {
-        (bytes32 receipt, bytes memory values) = _admit("proof.json");
+        bytes memory proof;
+        bytes memory values;
+        (proof, values) = _proof("proof.json");
+        Adapter.SourceBoundEntitlementPublicValuesV1 memory pv = adapter.decodePublicValues(values);
+        assertEq(pv.preparedOperationRoot, preparedRoot);
+        assertEq(pv.entitlementTotal, 70); assertEq(pv.entitlementCount, 3);
+        bytes32 receipt = admission.admitStatement(verifierId, pv.allocationBindingRoot, proof, values);
+        assertEq(admission.admissionReceipt(receipt).configurationRoot, configurationRoot);
+        assertEq(admission.admissionReceipt(receipt).verifierRegistryRoot, registryRoot);
         assurance.prepareSourceAssurance(OP, receipt, values);
         ratification.registerPrepared(OP);
+        _logProofBinding(receipt, proof, values);
     }
     function _fund() private { operator.fund(reserveRoot); }
     function _roots(string memory field) private view returns (bytes32[] memory) {
@@ -277,14 +335,17 @@ contract PartialFillV3ControlledTest is Test {
         path[0] = index == 0 ? leaves[1] : (index == 1 ? leaves[0] : leaves[2]);
         path[1] = index < 2 ? keccak256(abi.encodePacked(domain, leaves[2], leaves[2])) : keccak256(abi.encodePacked(domain, leaves[0], leaves[1]));
     }
-    function _withdraw(uint256 index, uint256 amount) private {
-        address beneficiary = index == 0 ? ALICE : (index == 1 ? BOB : CAROL);
+    function _withdrawWithRecipient(address caller, uint256 index, uint256 amount, address recipient) private {
         bytes memory claim = index == 0 ? bytes("claim-a") : (index == 1 ? bytes("claim-b") : bytes("claim-c"));
         bytes32 salt = bytes32(index == 0 ? uint256(0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) : (index == 1 ? uint256(0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) : uint256(0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)));
-        vm.prank(beneficiary);
-        allocator.withdraw(OP, Allocator.EntitlementOpening(index, claim, beneficiary, amount, salt),
+        vm.prank(caller);
+        allocator.withdraw(OP, Allocator.EntitlementOpening(index, claim, recipient, amount, salt),
             _path(_roots(".evm-entitlement-commitments"), index, keccak256("prf.source-bound-entitlement.table-node.v1")), true,
             _path(_roots(".allocation-claim-leaves"), index, keccak256("prf.source-bound-entitlement.claim-node.v1")), Allocator.ProofMode.Required);
+    }
+    function _withdraw(uint256 index, uint256 amount) private {
+        address beneficiary = index == 0 ? ALICE : (index == 1 ? BOB : CAROL);
+        _withdrawWithRecipient(beneficiary, index, amount, beneficiary);
     }
     function _logAccountingState(string memory stageName) private view {
         console2.log("PARTIAL_FILL_V3_ACCOUNTING_STATE_JSON", string.concat(
@@ -411,6 +472,18 @@ contract PartialFillV3ControlledTest is Test {
     function test_RejectOverWithdrawalAndDuplicateConsumption() public {
         _assure(); _fund(); _activate(); bytes32 before=_digest(); vm.expectRevert(); _withdraw(0,40); assertEq(_digest(),before);
         _withdraw(0,35); before=_digest(); vm.expectRevert(); _withdraw(0,35); assertEq(_digest(),before);
+    }
+    function test_RejectUnauthorizedRecipientSubstitution() public {
+        _assure(); _fund(); _activate();
+        bytes32 before = _digest();
+        vm.expectRevert(); _withdrawWithRecipient(ALICE, 0, 35, address(0xBAD));
+        assertEq(_digest(), before);
+        assertEq(token.balanceOf(ALICE), 0);
+        assertEq(token.balanceOf(address(0xBAD)), 0);
+        assertEq(allocator.outstandingLiability(OP), 70);
+        _withdraw(0, 35);
+        assertEq(token.balanceOf(ALICE), 35);
+        assertEq(allocator.outstandingLiability(OP), 35);
     }
     function test_RejectChangedAllocationRepresentation() public {
         _assure(); _fund();
