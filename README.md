@@ -27,7 +27,9 @@ Versions are pinned via `foundry.lock` and `foundry.toml`:
 | Foundry | 1.5.1-stable (`b0a9dd9ceda36f63e2326ce530c10e6916f4b8a2`) | toolchain |
 | OpenZeppelin Contracts | v5.7.0 (`cab19933c33c2ad1d4c7a84864a3601dddfd16f3`) | `foundry.lock` git dep |
 | sp1-contracts | v6.1.1, `main` branch (`d3629729c3216eb51bd4859d027a8eb729399fa4`) | `foundry.lock` git dep |
-| forge-std | standard Foundry test library (submodule) | `lib/forge-std` |
+| forge-std | pinned Foundry test library (`e3386f2f9cc5ebf16ec5370869d5a49cdb85a0cb`) | `lib/forge-std` git submodule |
+
+For a clean checkout, initialize the exact dependency commits with `git submodule update --init --recursive` before running `forge build` or `forge test`. The OpenZeppelin and SP1 revisions are additionally recorded in `foundry.lock`; forge-std's exact commit is recorded by the root repository's gitlink. Do not replace these paths with workspace-local links.
 
 `GovGovernor.sol` is derived from the SEW project's supplied `SewGovernor` base, itself built on OpenZeppelin Contracts v5.7.0 (`Governor`, `GovernorSettings`, `GovernorCountingSimple`, `GovernorVotes`, `GovernorTimelockControl`, `TimelockController`). The delta from the supplied SEW base is documented in `MIGRATION_NOTES.md`. Treat any Governor-derived contract as security-sensitive.
 
