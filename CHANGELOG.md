@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- V2 reserve funding now fails closed until its ratification controller is permanently bound; direct application-authority funding remains unavailable before that binding.
+
 - Added a versioned local-only successor-entitlement configuration profile. The Gate E local deployment command now requires an explicit C0→C1 expected-parent transition, records declared configuration separately from observations, and rejects non-loopback RPCs, non-Anvil chain IDs, or verifier identities outside the pinned B3 profile.
 - Declared the expected parent-root/epoch transition boundary and public-readiness blockers without changing canonical configuration hashing or historical operation identities.
 

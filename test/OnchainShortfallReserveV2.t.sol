@@ -6,6 +6,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {OnchainShortfallReserveV2} from "../src/applications/shortfall/OnchainShortfallReserveV2.sol";
 import {V2RatificationAllocatorMock} from "./mocks/V2RatificationMocks.sol";
 import {IOnchainShortfallReserveV2} from "../src/interfaces/IOnchainShortfallReserveV2.sol";
+import {IOnchainShortfallEntitlementReserveV1} from "../src/interfaces/IOnchainShortfallEntitlementReserveV1.sol";
 import {IShortfallAllocatorV2} from "../src/interfaces/IShortfallAllocatorV2.sol";
 
 contract V2ReserveToken is ERC20 {
@@ -116,7 +117,7 @@ contract OnchainShortfallReserveV2Test is Test {
         token.approve(address(reserve), 100);
         reserve.deposit(100);
         OnchainShortfallReserveV2.EconomicState memory state = reserve.economicState(PREPARED);
-        vm.prank(authority);
+        _bindReserveToTest();
         OnchainShortfallReserveV2.RatificationResult memory result = reserve.ratifyAndFund(
             IOnchainShortfallReserveV2.RatificationRequest(
                 OPERATION,
@@ -143,7 +144,7 @@ contract OnchainShortfallReserveV2Test is Test {
         OnchainShortfallReserveV2.EconomicState memory state = reserve.economicState(PREPARED);
         vm.prank(authority);
         reserve.reserveForOtherObligation(RESERVATION, 1, block.timestamp + 1 days);
-        vm.prank(authority);
+        _bindReserveToTest();
         vm.expectRevert();
         reserve.ratifyAndFund(
             IOnchainShortfallReserveV2.RatificationRequest(
@@ -219,6 +220,31 @@ contract OnchainShortfallReserveV2Test is Test {
         reserve.bindRatificationAuthority(address(0xCAFE));
     }
 
+    function test_UnboundReserveRejectsDirectLegacyAndEntitlementFunding() public {
+        uint64 revision = reserve.availabilityRevision();
+        uint256 reserveBalance = token.balanceOf(address(reserve));
+        uint256 allocatorBalance = token.balanceOf(address(allocator));
+
+        vm.prank(authority);
+        vm.expectRevert(OnchainShortfallReserveV2.InvalidRatificationAuthority.selector);
+        reserve.ratifyAndFund(_request(bytes32(0)));
+
+        IOnchainShortfallEntitlementReserveV1.EntitlementRatificationRequest memory entitlementRequest;
+        vm.prank(authority);
+        vm.expectRevert(OnchainShortfallReserveV2.InvalidRatificationAuthority.selector);
+        reserve.ratifyAndFundEntitlement(entitlementRequest);
+
+        assertFalse(reserve.ratificationAuthorityBound());
+        assertEq(reserve.ratificationAuthority(), authority);
+        assertEq(reserve.availabilityRevision(), revision);
+        assertEq(reserve.nextSnapshotId(), 1);
+        assertEq(reserve.totalReserved(), 0);
+        assertFalse(reserve.ratifying());
+        assertEq(token.balanceOf(address(reserve)), reserveBalance);
+        assertEq(token.balanceOf(address(allocator)), allocatorBalance);
+        assertEq(token.allowance(address(reserve), address(allocator)), 0);
+    }
+
     function test_EachSuccessfulAvailabilityMutationAdvancesRevisionExactlyOnce() public {
         _deposit100();
         vm.prank(authority);
@@ -230,7 +256,7 @@ contract OnchainShortfallReserveV2Test is Test {
         assertEq(reserve.availabilityRevision(), 2, "ordinary release");
 
         OnchainShortfallReserveV2.EconomicState memory state = reserve.economicState(PREPARED);
-        vm.prank(authority);
+        _bindReserveToTest();
         reserve.ratifyAndFund(_request(state.commitment));
         assertEq(reserve.availabilityRevision(), 3, "atomic ratification/funding");
     }
@@ -238,13 +264,15 @@ contract OnchainShortfallReserveV2Test is Test {
     function test_AllocatorReentryIsRejectedWhileOuterRatificationCompletes() public {
         V2RatificationAllocatorMock reentrantAllocator = new V2RatificationAllocatorMock();
         OnchainShortfallReserveV2 reentrantReserve =
-            new OnchainShortfallReserveV2(token, address(reentrantAllocator), 10, reentrantAllocator);
+            new OnchainShortfallReserveV2(token, address(this), 10, reentrantAllocator);
         token.mint(address(this), 100);
         token.approve(address(reentrantReserve), 100);
         reentrantReserve.deposit(100);
         OnchainShortfallReserveV2.EconomicState memory state = reentrantReserve.economicState(PREPARED);
         IOnchainShortfallReserveV2.RatificationRequest memory request = _request(state.commitment);
         reentrantAllocator.configureReserveReentry(reentrantReserve, request);
+
+        reentrantReserve.bindRatificationAuthority(address(reentrantAllocator));
 
         reentrantAllocator.startRatification(reentrantReserve, request);
 
@@ -260,7 +288,7 @@ contract OnchainShortfallReserveV2Test is Test {
     function test_SuccessClearsAllocatorAllowanceAndObservationBindsPredecessor() public {
         _deposit100();
         OnchainShortfallReserveV2.EconomicState memory state = reserve.economicState(PREPARED);
-        vm.prank(authority);
+        _bindReserveToTest();
         OnchainShortfallReserveV2.RatificationResult memory result = reserve.ratifyAndFund(_request(state.commitment));
 
         assertEq(token.allowance(address(reserve), address(allocator)), 0);
@@ -284,7 +312,7 @@ contract OnchainShortfallReserveV2Test is Test {
         uint64 revision = reserve.availabilityRevision();
         uint64 snapshotId = reserve.nextSnapshotId();
 
-        vm.prank(authority);
+        _bindReserveToTest();
         vm.expectRevert();
         reserve.ratifyAndFund(_request(state.commitment));
 
@@ -304,6 +332,13 @@ contract OnchainShortfallReserveV2Test is Test {
         token.mint(address(this), 100);
         token.approve(address(reserve), 100);
         reserve.deposit(100);
+    }
+
+    function _bindReserveToTest() internal {
+        if (!reserve.ratificationAuthorityBound()) {
+            vm.prank(authority);
+            reserve.bindRatificationAuthority(address(this));
+        }
     }
 
     function _request(bytes32 commitment)

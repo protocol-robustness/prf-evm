@@ -17,6 +17,7 @@ contract OnchainShortfallReserveV2 is IOnchainShortfallReserveV2, IOnchainShortf
 
     IERC20 public immutable override token;
     address public immutable applicationAuthority;
+    /// @dev Constructor value is provisional; both funding routes remain disabled until binding.
     address public ratificationAuthority;
     bool public ratificationAuthorityBound;
     uint256 public immutable protectedCapital;
@@ -192,6 +193,7 @@ contract OnchainShortfallReserveV2 is IOnchainShortfallReserveV2, IOnchainShortf
         nonReentrant
         returns (RatificationResult memory result)
     {
+        if (!ratificationAuthorityBound) revert InvalidRatificationAuthority();
         if (ratifying) revert Reentrant();
         uint256 gross = token.balanceOf(address(this));
         uint256 available = _available(gross);
@@ -263,6 +265,7 @@ contract OnchainShortfallReserveV2 is IOnchainShortfallReserveV2, IOnchainShortf
         nonReentrant
         returns (IOnchainShortfallEntitlementReserveV1.EntitlementRatificationResult memory result)
     {
+        if (!ratificationAuthorityBound) revert InvalidRatificationAuthority();
         if (ratifying) revert Reentrant();
         if (
             request.operationId == bytes32(0) || request.preparedOperationRoot == bytes32(0)
