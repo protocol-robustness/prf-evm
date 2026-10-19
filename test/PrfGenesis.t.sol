@@ -106,6 +106,33 @@ contract PrfGenesisTest is Test {
         assertTrue(genesis.localProjectionHash() != bytes32(0));
     }
 
+    function testSealGenesis_RejectsAuthorityStateDriftAfterConstruction() public {
+        PrfChainInstanceGenesis pendingGenesis = new PrfChainInstanceGenesis(
+            PROTOCOL_ROOT,
+            block.chainid,
+            1,
+            address(authority),
+            AUTHORITY_STATE_ROOT,
+            CONFIG_ROOT_0,
+            address(this)
+        );
+        bytes32 changedAuthorityState = keccak256("authority-state-changed-before-seal");
+        authority.updateAuthorityStateRoot(changedAuthorityState);
+
+        vm.expectRevert(abi.encodeWithSelector(
+            PrfChainInstanceGenesis.AuthorityStateMismatch.selector,
+            AUTHORITY_STATE_ROOT,
+            changedAuthorityState
+        ));
+        pendingGenesis.sealGenesis(
+            CHAIN_ROOT,
+            address(pendingGenesis).codehash,
+            address(authority).codehash
+        );
+        assertFalse(pendingGenesis.isSealedState());
+        assertEq(pendingGenesis.chainInstanceGenesisRoot(), bytes32(0));
+    }
+
     function testInitialExecutorState() public {
         assertEq(executor.currentConfigurationRoot(), CONFIG_ROOT_0);
         assertEq(executor.currentVerifierRegistryRoot(), VERIFIER_REGISTRY_ROOT_0);
