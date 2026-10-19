@@ -75,7 +75,10 @@ export function readForgeArtifact(outDir: string, providedSourcePath: string, co
     }
   }
 
-  const sourcePath: string = raw.ast?.absolutePath ?? metadataCompilationTarget(metadata) ?? 'unknown';
+  const sourcePath = normalizeForgeSourcePath(
+    raw.ast?.absolutePath ?? metadataCompilationTarget(metadata) ?? 'unknown',
+    process.cwd(),
+  );
 
   return {
     contractName,
@@ -93,6 +96,14 @@ export function readForgeArtifact(outDir: string, providedSourcePath: string, co
     viaIR,
     methodIdentifiers: raw.methodIdentifiers ?? {},
   };
+}
+
+/** Return project-relative POSIX paths for Foundry's absolute source paths. */
+export function normalizeForgeSourcePath(sourcePath: string, projectRoot: string): string {
+  if (sourcePath === 'unknown' || !path.isAbsolute(sourcePath)) return sourcePath.replaceAll('\\', '/');
+  const relative = path.relative(path.resolve(projectRoot), path.resolve(sourcePath));
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return sourcePath;
+  return relative.split(path.sep).join('/');
 }
 
 function metadataCompilationTarget(metadata: unknown): string | null {

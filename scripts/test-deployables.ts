@@ -12,6 +12,7 @@ import { exportDeployables } from './_lib/deployables/export';
 import { validateDeployables, readManifest } from './_lib/deployables/validate';
 import { loadAllowlist } from './_lib/deployables/allowlist';
 import { ConfigError } from './_lib/deployables/errors';
+import { normalizeForgeSourcePath } from './_lib/deployables/forge-artifact';
 import { sha256HexOfBuffer } from './_lib/hash';
 
 const OUT_DIR = path.resolve(process.cwd(), 'out');
@@ -55,6 +56,24 @@ function main(): void {
   }
 
   const expectedCount = ALLOWLIST.entries.length;
+
+  test('normalizes project-local absolute Foundry source paths', () => {
+    const absolute = path.join(process.cwd(), 'src', 'core', 'PrfStatementAdmission.sol');
+    const normalized = normalizeForgeSourcePath(absolute, process.cwd());
+    if (normalized !== 'src/core/PrfStatementAdmission.sol') {
+      throw new Error(`expected project-relative source path, got '${normalized}'`);
+    }
+    if (normalizeForgeSourcePath('src\\core\\PrfStatementAdmission.sol', process.cwd()) !== 'src/core/PrfStatementAdmission.sol') {
+      throw new Error('relative source path separators were not normalized');
+    }
+  });
+
+  test('does not normalize source paths outside the project root', () => {
+    const external = path.resolve(process.cwd(), '..', 'external', 'Contract.sol');
+    if (normalizeForgeSourcePath(external, process.cwd()) !== external) {
+      throw new Error('external absolute source path was incorrectly accepted as project-local');
+    }
+  });
 
   test('exports all allow-listed artifacts', () => {
     const dir = tmpdir();
