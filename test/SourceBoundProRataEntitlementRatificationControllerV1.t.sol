@@ -160,6 +160,18 @@ contract SourceBoundProRataEntitlementRatificationControllerV1Test is Test {
         assertEq(token.balanceOf(address(reserve)), 10);
         assertEq(token.balanceOf(address(allocator)), 90);
         assertEq(reserve.totalReserved(), 0);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SourceBoundProRataEntitlementRatificationControllerV1.InvalidState.selector,
+                SourceBoundProRataEntitlementRatificationControllerV1.State.Funded
+            )
+        );
+        ratification.ratifyAndFund(OPERATION, reserveCommitment, RESIDUAL);
+        assertEq(token.balanceOf(address(reserve)), 10, "repeated ratification cannot debit reserve again");
+        assertEq(token.balanceOf(address(allocator)), 90, "repeated ratification cannot add capital again");
+        assertEq(reserve.totalReserved(), 0, "repeated ratification leaves no reservation");
+        assertTrue(assurance.consumedAssurance(RECEIPT), "receipt remains consumed once");
     }
 
     function test_StaleLiveReserveRollsBackAssuranceAndRatification() public {

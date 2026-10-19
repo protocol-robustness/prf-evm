@@ -73,11 +73,15 @@ These suites overlap; their counts must not be added as a distinct-test total.
 ## Remaining NOW acceptance gaps
 
 1. **Deployment identity alignment.**
-   `protocol-deployments/config/pro-rata-v2-entitlement/architecture.edn:56–57`
-   still selects VKey `003cb0…` / ELF `7e9cf1…`. The qualified successor uses
-   `00d90…` / `636330…`. Align the deployment profile and pinned artifact bundle,
-   then validate provenance and deployment outputs. The successful direct
-   prf-evm script does not qualify this different deployment configuration.
+   The former VKey/ELF mismatch is resolved in the current protocol-deployments
+   successor profile: `config/pro-rata-v2-entitlement/architecture.edn`, its
+   deployment plan and local assertions now pin VKey
+   `00d90efa52d17e54670a4248f001e4da443a938f12c55d0d414c125ba68087b9` and ELF
+   SHA-256 `636330de8e7af3485aba50bd3ca4b5e024cc4f977a2bf0f2c005f711e5ffacf8`,
+   matching the qualified Gate E successor. Structural plan validation passes.
+   This closes the static profile mismatch only; the Gate E evidence still
+   predates the approved C1 deployment, so W6 requires a fresh deployment-derived
+   proof and capital run with the current pinned bundle.
 
 2. **General application witness materialization.**
    The activation/settlement scripts deliberately use vector-A claims and

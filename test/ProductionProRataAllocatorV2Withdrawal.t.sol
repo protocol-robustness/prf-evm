@@ -201,6 +201,11 @@ contract ProductionProRataAllocatorV2WithdrawalTest is Test {
             new bytes32[](0),
             ProductionProRataAllocatorV2.ProofMode.Requested
         );
+        assertEq(token.balanceOf(BENEFICIARY_A), 4, "first claim paid once");
+        assertEq(token.balanceOf(address(allocator)), 6, "remaining claim custody before replay");
+        assertEq(allocator.claimedAmount(OP), 4, "claimed amount before replay");
+        assertEq(allocator.claimedCount(OP), 1, "claimed count before replay");
+        assertEq(allocator.outstandingLiability(OP), 6, "liability before replay");
         vm.expectRevert(
             abi.encodeWithSelector(ProductionProRataAllocatorV2.EntitlementAlreadyConsumed.selector, uint256(0))
         );
@@ -212,6 +217,11 @@ contract ProductionProRataAllocatorV2WithdrawalTest is Test {
             new bytes32[](0),
             ProductionProRataAllocatorV2.ProofMode.Requested
         );
+        assertEq(token.balanceOf(BENEFICIARY_A), 4, "replay has no second capital effect");
+        assertEq(token.balanceOf(address(allocator)), 6, "replay leaves custody unchanged");
+        assertEq(allocator.claimedAmount(OP), 4, "replay leaves claimed amount unchanged");
+        assertEq(allocator.claimedCount(OP), 1, "replay leaves claimed count unchanged");
+        assertEq(allocator.outstandingLiability(OP), 6, "replay leaves liability unchanged");
     }
 
     function test_ClaimAmountOrdinalAndSaltSubstitutionReject() public {

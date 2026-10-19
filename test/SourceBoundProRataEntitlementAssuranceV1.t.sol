@@ -153,6 +153,25 @@ contract SourceBoundProRataEntitlementAssuranceV1Test is Test {
         assertTrue(assurance.consumedAssurance(RECEIPT));
     }
 
+    function test_AdmissionReceiptCannotBePreparedForTwoCapitalOperations() public {
+        assurance.prepareSourceAssurance(OPERATION, RECEIPT, publicValues);
+
+        SourceBoundEntitlementV1Commitments.PreparedOperation memory second = _operation();
+        second.operationId = keccak256("second-capital-operation");
+        bytes32 secondPreparedRoot = prepared.prepareEntitlementOperation(second);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(SourceBoundProRataEntitlementAssuranceV1.ReceiptAlreadyPrepared.selector, RECEIPT)
+        );
+        assurance.prepareSourceAssurance(second.operationId, RECEIPT, publicValues);
+
+        assertEq(assurance.operationForReceipt(RECEIPT), OPERATION, "receipt remains bound to first operation");
+        assertEq(assurance.assuranceForOperation(second.operationId), bytes32(0), "second operation has no assurance");
+        assertFalse(assurance.consumedAssurance(RECEIPT), "failed reuse does not consume the receipt");
+        assertEq(assurance.assuranceCommitment(second.operationId), bytes32(0), "no second assurance commitment");
+        assertTrue(secondPreparedRoot != bytes32(0), "second operation was independently prepared");
+    }
+
     function test_RejectsAdmissionStatementRootDifferentFromAllocationBindingRoot() public {
         IPrfStatementAdmission.AdmissionReceipt memory receipt = _receipt(publicValues);
         receipt.statementRoot = keccak256("other-allocation-binding");
