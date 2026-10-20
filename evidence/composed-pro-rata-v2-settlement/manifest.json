@@ -4,9 +4,10 @@
   "scope": "local Foundry EVM chainId 31337; no public-chain transaction",
   "source": {
     "repository": "prf-evm",
-    "baseGitCommit": "46a6910a8849b45e63a69c11f1741e837df5f64e",
+    "baseGitCommit": "0dad4c2790a60ecca9a41c5d518f99522eab94ce",
     "sourceIdentityMethod": "base Git commit plus SHA-256 for every listed implementation, test, input and evidence file",
-    "sourceTreeIdentity": "SHA-256 values for all implementation, test, input, replay, accounting and execution files listed below; manifest and sidecar are separately hashed by manifest.sha256"
+    "sourceTreeIdentity": "SHA-256 values for all implementation, test, input, replay, accounting and execution files listed below; manifest and sidecar are separately hashed by manifest.sha256; requalified against current base Git commit 0dad4c2790a60ecca9a41c5d518f99522eab94ce",
+    "previousBaseGitCommit": "46a6910a8849b45e63a69c11f1741e837df5f64e"
   },
   "operation": {
     "id": "0x6fbe4a9888b84c0245dcc21e15835a7e7c5ede9b9fc42a77baf0600b8f46a414",
@@ -104,11 +105,11 @@
     },
     {
       "path": "evidence/composed-pro-rata-v2-settlement/execution.log",
-      "sha256": "6c1afa78e3f6e8bac05ca3bccf2111df0727b6afe7cd68f4558eef261558fc1a"
+      "sha256": "3383b7932be7576790aed9da9f4d08d8685390cbed05a018b2c0f93553c8134c"
     },
     {
       "path": "evidence/composed-pro-rata-v2-settlement/adversarial-tests.log",
-      "sha256": "e2b1735a7e7501d8c686f83c3257bb2c17d48c05c49b9eed72d289dba6633f76"
+      "sha256": "d0ff70bcdddb0c9c81e6df49db1afddb4c751154d198c77396c790315b0fad80"
     },
     {
       "path": "evidence/composed-pro-rata-v2-settlement/source-witness.json",
@@ -176,11 +177,11 @@
     },
     {
       "path": "src/core/PrfChainInstanceGenesis.sol",
-      "sha256": "f3659316392344fa7c1c2b5ab0850d484d3014a5e31e6ef792ab399ae77feb3e"
+      "sha256": "f3a5564a08da5e7fef68430c1c52f66857b3e90b2ad6685d463fea454b20dc10"
     },
     {
       "path": "src/core/PrfStatementAdmission.sol",
-      "sha256": "60fe50bbd866b7c6910c208ea3c8abad3aeb6fef8f8f2af1d2842387c04ddb20"
+      "sha256": "2e66f0872561566ce71c27d183a30a71fec9fbfb57f46816f975552d2e0109f9"
     },
     {
       "path": "src/core/PrfVerifierRegistry.sol",
@@ -192,7 +193,7 @@
     },
     {
       "path": "src/integrations/sew/SewGovernanceAuthorityAdapter.sol",
-      "sha256": "87726e9db59bb0e2da0681b572b5e94e971b21ee335945ce242fea84468264a5"
+      "sha256": "bd25b6adc7ab90460990f1969362e533ec013da6c53412117eb76267ba65d78d"
     },
     {
       "path": "src/interfaces/IShortfallAllocatorV2.sol",
@@ -228,11 +229,11 @@
     },
     {
       "path": "evidence/composed-pro-rata-v2-settlement/validation-result.json",
-      "sha256": "3ffb48f8ffc2e95e47a853de9c3eb37609eda8fbab2020df435e336a3711a121"
+      "sha256": "37d4b15710c66aa9aa818b6d04b30d7511f492b626c756f399ad4a91c75f11b0"
     },
     {
       "path": "evidence/composed-pro-rata-v2-settlement/full-stage2-qualification.log",
-      "sha256": "1edaa2953298e837550e4cc38ce315f08a894547b5deaac92819763c6a6db14a"
+      "sha256": "d22b00eaa642a605f1e33bd2accf6210dce9b08102157fcfaec2e683bffefadc"
     }
   ]
 }

@@ -314,7 +314,7 @@
   "deployedContractIdentities": {
     "token": {
       "address": "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-      "codeHash": "0xc4e8c317e34ef81782901f932546a354f18f47f1e9ab5d9a4a4cede369a1de8c"
+      "codeHash": "0x0de6b5040ab75e5c52c16d31e58d7dba86ba0410d88b32735194581bb8d04de6"
     },
     "reserve": {
       "address": "0xD6BbDE9174b1CdAa358d2Cf4D57D1a9F7178FBfF",
@@ -338,7 +338,7 @@
     },
     "admission": {
       "address": "0xA4AD4f68d0b91CFD19687c881e50f3A00242828c",
-      "codeHash": "0xfd317ffd08c3011953dd4401a001612a8d8e63e32ec9a5a02bc46838a22b3d1f"
+      "codeHash": "0xaf52343a5bdd5cfa4a90481b0286cd9792ed0fb5906776b1829adb2684298f16"
     },
     "registry": {
       "address": "0x5991A2dF15A8F6A256D3Ec51E99254Cd3fb576A9",
