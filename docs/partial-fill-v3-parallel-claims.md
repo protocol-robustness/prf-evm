@@ -18,7 +18,7 @@ The runner executes six isolated Foundry tests for `ABC`, `ACB`, `BAC`, `BCA`,
 cross-entitlement reentrancy, recipient-substitution, and premature-finalization
 cases. `PARTIAL_FILL_STAGE=2` selects the deployed proof/admission/ratification
 fixture. It also runs the complete stage-2 suite. The runner validates each test result and writes the raw Foundry log,
-per-order projections, transfer reconciliations, and a hash manifest to
+per-order state projections, an observed-transfer accounting journal, transfer reconciliations, and a hash manifest to
 `evidence/partial-fill-v3-parallel-claims/`.
 
 The permutation tests assert after each successful withdrawal that reserve,

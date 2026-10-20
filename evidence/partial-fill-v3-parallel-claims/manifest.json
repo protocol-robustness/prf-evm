@@ -8,15 +8,19 @@
   "files": [
     {
       "path": "qualification.log",
-      "sha256": "6767eb7a6349b2c7291f00e377e80807baff58487e833b961b6011110b22769d"
+      "sha256": "cecd797deaa847ad2dcd341d148b4f34b51d52cc59d158da9aab4fe60f600b37"
     },
     {
       "path": "qualification-result.json",
-      "sha256": "cb84ebbf6a5ce3a2239acae1f049d71ede0f7f75c0e33057a4fa8ed283e21717"
+      "sha256": "feab95ee84b2ace1622183f188e2cb6fd30ea2be247a3bc303c3b769de5dfdeb"
+    },
+    {
+      "path": "accounting-journal.json",
+      "sha256": "91878965b311f7da92573049907ab7be996d8ceb47a41780326cc73ac30c02e6"
     },
     {
       "path": "full-stage2-qualification.log",
-      "sha256": "898272d8cf933a8fc9d7da03bd43daab858c24d2c9417b93adddd045b56d0da4"
+      "sha256": "9423df7aa57d8a0a07e54dbf16c37c62ca69e61c76d07d6b2646b27f2d357d71"
     }
   ]
 }

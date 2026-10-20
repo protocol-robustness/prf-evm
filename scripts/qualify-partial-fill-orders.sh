@@ -41,6 +41,7 @@ manifest = {
     "files": [
         {"path": pathlib.Path(log_path).name, "sha256": digest(log_path)},
         {"path": pathlib.Path(result_path).name, "sha256": digest(result_path)},
+        {"path": "accounting-journal.json", "sha256": digest(pathlib.Path(result_path).with_name("accounting-journal.json"))},
         {"path": pathlib.Path(full_log_path).name, "sha256": digest(full_log_path)},
     ],
 }

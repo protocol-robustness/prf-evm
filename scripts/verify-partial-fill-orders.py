@@ -173,6 +173,51 @@ def main():
         ],
     }
     args.output.write_text(json.dumps(result, indent=2) + "\n")
+    journal = {
+        "schema": "eae.partial-fill.v3-observed-accounting-journal.v1",
+        "scope": "Order-specific local Foundry state and ERC-20 Transfer event projection for six claim permutations and one failed-transfer/retry history.",
+        "journal_kind": "derived_event_projection_not_double_entry",
+        "source_revision": args.source_revision,
+        "source_test_sha256": args.source_sha256,
+        "ordering": "Foundry call order; these entries are not separate mined transaction receipts.",
+        "initial_funding": {
+            "observed_transfer": funding["observedTransferAmount"],
+            "restricted_capital": funding["protectedCapital"],
+            "available_capital": funding["availableCapital"],
+            "reconciliation_holds": funding["observedTransferAmount"] == funding["protectedCapital"] + funding["availableCapital"],
+        },
+        "successful_orders": [
+            {
+                "execution_identity": order["executionIdentity"],
+                "claim_order": order["order"],
+                "state_observations": order["intermediateStates"],
+                "observed_claim_transfers": order["claimTransfers"],
+                "restricted_refund": order["restrictedRefund"],
+                "terminal_projection_root": order["terminalProjectionRoot"],
+                "custody_and_liability_reconcile_each_step": True,
+            }
+            for order in orders
+        ],
+        "adversarial_order": {
+            "execution_identity": terminals[0]["executionIdentity"],
+            "rejected_transfer": {"reason": adversarial[0]["reason"], "state_unchanged": adversarial[0]["stateUnchanged"], "transfer_event_emitted": False},
+            "state_observations": adversarial_steps,
+            "observed_successful_transfers": adversarial_transfers,
+            "terminal_projection_root": terminals[0]["terminalProjectionRoot"],
+        },
+        "reconciliation": {
+            "initial_custody": "80 = 10 restricted reserve + 70 available allocation",
+            "permutation_count": len(orders),
+            "same_normalized_terminal_projection": len(terminal_roots) == 1,
+            "beneficiary_transfers": {"Alice": 35, "Bob": 21, "Carol": 14},
+            "funded_liability": "70 claimed + 0 outstanding",
+            "restricted_refund": "10 transferred by reserve to fixture-bound Carol after allocator closure",
+            "adversarial_sequence_converges": terminals[0]["terminalProjectionRoot"].lower() in terminal_roots,
+        },
+        "limitations": result["limitations"],
+    }
+    journal_path = args.output.with_name("accounting-journal.json")
+    journal_path.write_text(json.dumps(journal, indent=2) + "\n")
     print(json.dumps({"status": "PASS", "orders": ORDERS, "terminalProjectionRoot": result["normalizedTerminalProjectionRoot"], "output": str(args.output)}, indent=2))
 
 
