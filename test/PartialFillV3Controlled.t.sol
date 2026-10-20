@@ -590,12 +590,15 @@ contract PartialFillV3ControlledTest is Test {
         bytes32 before = _digest();
         vm.prank(address(0xBAD)); vm.expectRevert(bytes("unauthorized operator")); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"unauthorized-finalization\",\"revert\":\"unauthorized operator\",\"stateUnchanged\":true}");
         _assure(); _fund(); _activate();
         before = _digest(); vm.expectRevert(Reserve.OperationNotClosed.selector); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-before-first-claim\",\"revert\":\"OperationNotClosed()\",\"stateUnchanged\":true}");
         _withdraw(0,35); _withdraw(1,21);
         before = _digest(); vm.expectRevert(Reserve.OperationNotClosed.selector); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-with-unclaimed-entitlement\",\"revert\":\"OperationNotClosed()\",\"stateUnchanged\":true}");
         _withdraw(2,14);
         operator.finalizeProtectedCapital();
         assertTrue(reserve.finalized());
@@ -604,6 +607,7 @@ contract PartialFillV3ControlledTest is Test {
         assertEq(token.balanceOf(address(reserve)),0);
         before = _digest(); vm.expectRevert(abi.encodeWithSelector(Ratification.InvalidState.selector, Ratification.State.Finalized)); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-replay\",\"revert\":\"InvalidState(Finalized)\",\"stateUnchanged\":true}");
     }
 
     function test_RejectProofPublicValueSubstitution() public {
