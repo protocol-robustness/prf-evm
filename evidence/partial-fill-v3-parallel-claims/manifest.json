@@ -1,0 +1,22 @@
+{
+  "schema": "prf-evm.partial-fill-v3-parallel-claims-manifest.v1",
+  "sourceRevision": "1070b0c0fbb790579be9958d56385c896a0131f3",
+  "sourceTest": {
+    "path": "test/PartialFillV3Controlled.t.sol",
+    "sha256": "e722d7e00cf60c413e2662788232fa3a76ec382d465cde4391678b952643ae7c"
+  },
+  "files": [
+    {
+      "path": "qualification.log",
+      "sha256": "a892b99e2a9c76a157f129e1a103ef635f8780361d307c70ee7871768505a8d1"
+    },
+    {
+      "path": "qualification-result.json",
+      "sha256": "bc191012404c4b88351f88ac21c8e728cfc261a7241dc85fdd4cd0ba1a831720"
+    },
+    {
+      "path": "full-stage2-qualification.log",
+      "sha256": "ba7cf3fb66448519d62ccc6e3ae0272751727d97249877720e1bd66a54f4a6d8"
+    }
+  ]
+}
