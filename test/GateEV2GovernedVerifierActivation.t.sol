@@ -24,8 +24,8 @@ import {IPrfVerifierRegistry} from "../src/interfaces/IPrfVerifierRegistry.sol";
 /// that is pinned in the deployed adapter and in
 /// `fixtures/source-bound-v2-identity.json`:
 ///
-///   VKey 0x0062268065eadfd35e6107f839858d61cba354b5c2f038a1ba1f3dbecd294965
-///   ELF  0xff33ffe213ab7b62b1915f6467a7ff3d1159f10a1f0cde3afdd5912721b9abba
+///   VKey 0x001a02db58bcdc32d8990f88e83f41a9ab561629c125719744904a5f3836c6d8
+///   ELF  0x808ffa976076b588c22981218413452e91f6cc97a72c16b4e6657118c5e3c2e5
 ///   SP1 release 6.3.1 / sp1-contracts v6.1.0 / Groth16
 ///
 /// Because `applyConfiguration` forces `nextEpoch == currentEpoch + 1` and the
@@ -40,9 +40,9 @@ import {IPrfVerifierRegistry} from "../src/interfaces/IPrfVerifierRegistry.sol";
 contract GateEV2GovernedVerifierActivationTest is Test {
     // --- Canonical source-bound V2 program identity (fixtures/source-bound-v2-identity.json) ---
     bytes32 internal constant V2_VKEY =
-        0x0062268065eadfd35e6107f839858d61cba354b5c2f038a1ba1f3dbecd294965;
+        0x001a02db58bcdc32d8990f88e83f41a9ab561629c125719744904a5f3836c6d8;
     bytes32 internal constant V2_ELF_SHA256 =
-        0xff33ffe213ab7b62b1915f6467a7ff3d1159f10a1f0cde3afdd5912721b9abba;
+        0x808ffa976076b588c22981218413452e91f6cc97a72c16b4e6657118c5e3c2e5;
 
     bytes32 internal constant V2_VERIFIER_ID = keccak256("source-bound-shortfall.v2");
     string internal constant V2_PROGRAM_ID = "source-bound-v2-sp1-program.v2";

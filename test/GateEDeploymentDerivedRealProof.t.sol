@@ -28,19 +28,19 @@ import {
 ///         -> SourceBoundProRataRatificationControllerV2.ratifyAndFund
 ///         -> OnchainShortfallReserveV2 -> ProductionProRataAllocatorV2
 ///
-/// The proof fixture is the deployment-derived SP1 Groth16 fixture generated
-/// against the source-bound-v2 program (VKey 0x0089abce... / ELF 0x1994d8...).
+/// The proof fixture is the source-built SP1 Groth16 fixture generated
+/// against the fixed source-bound-v2 program identity below.
 ///
 /// Canonical program identity (fixtures/source-bound-v2-identity.json):
 ///   SP1 release 6.3.1 / circuit v6.1.0 / Groth16
-///   VKey   0x0062268065eadfd35e6107f839858d61cba354b5c2f038a1ba1f3dbecd294965
-///   ELF    0xff33ffe213ab7b62b1915f6467a7ff3d1159f10a1f0cde3afdd5912721b9abba
+///   VKey   0x001a02db58bcdc32d8990f88e83f41a9ab561629c125719744904a5f3836c6d8
+///   ELF    0x808ffa976076b588c22981218413452e91f6cc97a72c16b4e6657118c5e3c2e5
 contract GateEDeploymentDerivedRealProofTest is Test {
     uint256 internal constant INITIAL_CAPITAL = 100;
     uint256 internal constant PROTECTED_CAPITAL = 10;
     // --- Canonical source-bound V2 program identity ---
-    bytes32 internal constant V2_VKEY = 0x0062268065eadfd35e6107f839858d61cba354b5c2f038a1ba1f3dbecd294965;
-    bytes32 internal constant V2_ELF_SHA256 = 0xff33ffe213ab7b62b1915f6467a7ff3d1159f10a1f0cde3afdd5912721b9abba;
+    bytes32 internal constant V2_VKEY = 0x001a02db58bcdc32d8990f88e83f41a9ab561629c125719744904a5f3836c6d8;
+    bytes32 internal constant V2_ELF_SHA256 = 0x808ffa976076b588c22981218413452e91f6cc97a72c16b4e6657118c5e3c2e5;
 
     // --- Genesis / configuration lineage (coherent Option A) ---
     bytes32 internal constant PROTOCOL_ROOT = 0x1111111111111111111111111111111111111111111111111111111111111111;
