@@ -8,15 +8,15 @@
   "files": [
     {
       "path": "qualification.log",
-      "sha256": "a892b99e2a9c76a157f129e1a103ef635f8780361d307c70ee7871768505a8d1"
+      "sha256": "6767eb7a6349b2c7291f00e377e80807baff58487e833b961b6011110b22769d"
     },
     {
       "path": "qualification-result.json",
-      "sha256": "bc191012404c4b88351f88ac21c8e728cfc261a7241dc85fdd4cd0ba1a831720"
+      "sha256": "cb84ebbf6a5ce3a2239acae1f049d71ede0f7f75c0e33057a4fa8ed283e21717"
     },
     {
       "path": "full-stage2-qualification.log",
-      "sha256": "ba7cf3fb66448519d62ccc6e3ae0272751727d97249877720e1bd66a54f4a6d8"
+      "sha256": "898272d8cf933a8fc9d7da03bd43daab858c24d2c9417b93adddd045b56d0da4"
     }
   ]
 }

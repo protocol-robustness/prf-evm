@@ -23,7 +23,7 @@ PARTIAL_FILL_STAGE=2 forge test --offline \
   -vv > "$FULL_LOG"
 grep -q 'Suite result: ok. 23 passed; 0 failed; 0 skipped' "$FULL_LOG"
 
-SOURCE_REVISION="$(git rev-parse HEAD)"
+SOURCE_REVISION="$(git log -1 --format=%H -- test/PartialFillV3Controlled.t.sol)"
 SOURCE_SHA256="$(sha256sum test/PartialFillV3Controlled.t.sol | awk '{print $1}')"
 python3 scripts/verify-partial-fill-orders.py "$LOG" "$RESULT" \
   --source-revision "$SOURCE_REVISION" \
