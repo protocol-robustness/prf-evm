@@ -10,6 +10,10 @@ The controlled local token reserve receives 80 units. Ten are restricted sponsor
 
 The request and policy source is fixture-authoritative for this test. It is not an authenticated real-world request set. The restricted-capital attribution is declared by fixture policy and enforced locally; external beneficial ownership is not established.
 
+## Source snapshot boundary
+
+The qualified Solidity test is archived at `source/test/PartialFillV3Controlled.t.sol`. Its SHA-256 and originating Git commit are recorded in `manifest.json`; the read-only validator checks this archived source snapshot. The current `test/PartialFillV3Controlled.t.sol` may contain later qualification work and is not substituted into this retained result. To make claims about a later source revision, rerun the qualification and retain a new evidence packet.
+
 ## Reproduce and validate
 
 Use Foundry with Solidity 0.8.33, the dependency revisions listed in `manifest.json`, and the ordinary checked-out project submodules. Then run from the repository root:
