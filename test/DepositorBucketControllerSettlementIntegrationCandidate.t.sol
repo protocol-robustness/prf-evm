@@ -122,6 +122,15 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         uint256 private constant AMOUNT = 10;
 
         function testCandidateControllerAtomicallyActivatesAndSettlesOneRealBucket() external {
+            _runCandidateActivation(1, false);
+        }
+
+        function testCandidateControllerAtomicallyActivatesAndSettlesTwoBucketsInEitherOrder() external {
+            _runCandidateActivation(2, false);
+            _runCandidateActivation(2, true);
+        }
+
+        function _runCandidateActivation(uint256 entitlementCount, bool reverseClaims) private {
             BucketIntegrationToken token = new BucketIntegrationToken();
             uint256 nonce = vm.getNonce(address(this));
             address predictedController = vm.computeCreateAddress(address(this), nonce + 5);
@@ -145,7 +154,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                 address(settlement).codehash,
                 address(admission).codehash,
                 1_000,
-                1,
+                2,
                 4_096
             );
             assertEq(address(controller), predictedController);
@@ -169,20 +178,36 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             sliceLeaves[0] = controller.contributionSliceLeaf(slice);
             bytes32 slicesRoot = controller.contributionSlicesRoot(sliceLeaves, AMOUNT);
 
-            CandidateSettlement.Opening memory opening = CandidateSettlement.Opening({
-                index: 0,
-                claimIdentity: keccak256("bucket-integration-claim"),
-                beneficiary: address(0xBEEF),
-                amount: AMOUNT,
-                salt: keccak256("bucket-integration-salt")
-            });
-            bytes32 tableLeaf = _leaf(settlement, token, opening, true);
-            bytes32 claimLeaf = _leaf(settlement, token, opening, false);
-            bytes32 tableRoot = keccak256(abi.encode(TABLE_ROOT_DOMAIN, tableLeaf, uint256(1), AMOUNT));
-            bytes32 claimRoot = keccak256(abi.encode(CLAIM_ROOT_DOMAIN, claimLeaf, uint256(1), AMOUNT));
+            CandidateSettlement.Opening[] memory openings = new CandidateSettlement.Opening[](entitlementCount);
+            bytes32[] memory tableLeaves = new bytes32[](entitlementCount);
+            bytes32[] memory claimLeaves = new bytes32[](entitlementCount);
+            for (uint256 i; i < entitlementCount; ++i) {
+                openings[i] = CandidateSettlement.Opening({
+                    index: i,
+                    claimIdentity: keccak256(abi.encode("bucket-integration-claim", i)),
+                    beneficiary: entitlementCount == 1 ? address(0xBEEF) : address(uint160(0xBEEF + i)),
+                    amount: entitlementCount == 1 ? AMOUNT : (i == 0 ? 4 : 6),
+                    salt: keccak256(abi.encode("bucket-integration-salt", i))
+                });
+                tableLeaves[i] = _leaf(settlement, token, openings[i], true);
+                claimLeaves[i] = _leaf(settlement, token, openings[i], false);
+            }
+            bytes32 tableRoot = _rootEnvelope(
+                TABLE_ROOT_DOMAIN, _membersRoot(tableLeaves, settlement.TABLE_NODE_DOMAIN()), entitlementCount
+            );
+            bytes32 claimRoot = _rootEnvelope(
+                CLAIM_ROOT_DOMAIN, _membersRoot(claimLeaves, settlement.CLAIM_NODE_DOMAIN()), entitlementCount
+            );
 
             BucketAdmissionV2Candidate.ProposalContext memory context = _context(
-                address(controller), address(settlement), address(token), slicesRoot, expiry, tableRoot, claimRoot
+                address(controller),
+                address(settlement),
+                address(token),
+                slicesRoot,
+                expiry,
+                tableRoot,
+                claimRoot,
+                entitlementCount
             );
             BucketAdmissionV2Candidate.PublicValues memory publicValues = _publicValues(context);
             bytes32 digest = controller.admitProposal(context, PROOF, abi.encode(publicValues));
@@ -209,10 +234,23 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             assertEq(tableRoot, context.entitlementTableRoot);
             assertEq(claimRoot, context.allocationClaimRoot);
 
-            settlement.withdraw(
-                OPERATION, opening, new bytes32[](0), false, new bytes32[](0), CandidateSettlement.ProofMode.Requested
-            );
-            assertEq(token.balanceOf(opening.beneficiary), AMOUNT);
+            for (uint256 i; i < entitlementCount; ++i) {
+                uint256 claimIndex = reverseClaims ? entitlementCount - 1 - i : i;
+                bytes32[] memory tableSiblings = _siblings(tableLeaves, claimIndex);
+                settlement.withdraw(
+                    OPERATION,
+                    openings[claimIndex],
+                    tableSiblings,
+                    false,
+                    new bytes32[](0),
+                    CandidateSettlement.ProofMode.Requested
+                );
+                assertEq(token.balanceOf(openings[claimIndex].beneficiary), openings[claimIndex].amount);
+                assertEq(
+                    settlement.totalCustodiedLiability(address(token)),
+                    settlement.operation(OPERATION).outstandingLiability
+                );
+            }
             assertEq(settlement.totalCustodiedLiability(address(token)), 0);
             assertEq(settlement.operation(OPERATION).outstandingLiability, 0);
             assertEq(uint256(settlement.operation(OPERATION).status), uint256(CandidateSettlement.Status.Closed));
@@ -225,7 +263,8 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             bytes32 slicesRoot,
             uint64 expiry,
             bytes32 tableRoot,
-            bytes32 claimRoot
+            bytes32 claimRoot,
+            uint256 entitlementCount
         ) private view returns (BucketAdmissionV2Candidate.ProposalContext memory c) {
             c.chainId = block.chainid;
             c.controller = controller;
@@ -251,7 +290,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             c.beneficiaryMapRoot = keccak256("bucket-integration-beneficiary-root");
             c.entitlementTableRoot = tableRoot;
             c.allocationClaimRoot = claimRoot;
-            c.entitlementCount = 1;
+            c.entitlementCount = entitlementCount;
             c.exactEntitlementSum = AMOUNT;
             c.activatedTotal = AMOUNT;
             c.minimumProofMode = 0;
@@ -356,5 +395,26 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                     uint8(CandidateSettlement.ProofMode.Requested)
                 )
             );
+        }
+
+        function _membersRoot(bytes32[] memory leaves, bytes32 nodeDomain) private pure returns (bytes32) {
+            if (leaves.length == 1) return leaves[0];
+            require(leaves.length == 2, "test supports one or two leaves");
+            return keccak256(abi.encodePacked(nodeDomain, leaves[0], leaves[1]));
+        }
+
+        function _rootEnvelope(bytes32 rootDomain, bytes32 membersRoot, uint256 entitlementCount)
+            private
+            pure
+            returns (bytes32)
+        {
+            return keccak256(abi.encode(rootDomain, membersRoot, entitlementCount, AMOUNT));
+        }
+
+        function _siblings(bytes32[] memory leaves, uint256 index) private pure returns (bytes32[] memory siblings) {
+            if (leaves.length == 1) return new bytes32[](0);
+            require(leaves.length == 2, "test supports one or two leaves");
+            siblings = new bytes32[](1);
+            siblings[0] = leaves[index == 0 ? 1 : 0];
         }
     }
