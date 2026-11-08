@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The isolated bucket-admission envelope candidate now binds the committed
+  minimum proof mode and execution-context root in candidate schema V5. The
+  EVM envelope independently recomputes the typed context root, binding the
+  proof output to the selected chain, controller, settlement, token, operation,
+  deployment and proof policy. The adapter remains unadopted and is not a
+  custody path.
+
+- Added an unadopted depositor bucket controller candidate for exact token
+  credits, partial refunds, Safe-authorized proposal admission, depositor-call
+  slice locks, cancellation/expiry release and atomic settlement activation.
+  Candidate tests cover rollback, expiry, cancellation, stale revisions,
+  consent-expiry bounds and concurrent-proposal double-use prevention,
+  post-activation refund rejection, fee-on-transfer and no-return token
+  rejection, and reentrancy. The candidate
+  pins token, Safe, settlement and admission code hashes. It is not enabled for
+  deployment.
+
 - V2 reserve funding now fails closed until its ratification controller is permanently bound; direct application-authority funding remains unavailable before that binding.
 
 - Added a versioned local-only successor-entitlement configuration profile. The Gate E local deployment command now requires an explicit C0→C1 expected-parent transition, records declared configuration separately from observations, and rejects non-loopback RPCs, non-Anvil chain IDs, or verifier identities outside the pinned B3 profile.
