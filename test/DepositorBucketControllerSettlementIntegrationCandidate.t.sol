@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+pragma solidity ^0.8.33;
+
+import {Test} from "forge-std/Test.sol";
+import {ISP1Verifier} from "../src/verification/interfaces/ISP1Verifier.sol";
+import {BucketAdmissionV2Candidate} from "../src/applications/pro-rata/BucketAdmissionV2Candidate.sol";
+import {
+    DepositorBucketControllerV1Candidate,
+    IERC20ExactCandidate,
+    IProRataSettlementV2Candidate
+} from "../src/applications/pro-rata/DepositorBucketControllerV1Candidate.sol";
+import {
+    ProRataEntitlementSettlementV2 as CandidateSettlement,
+    IProRataSettlementToken
+} from "./fixtures/pro-rata-entitlement-settlement-v2-candidate/ProRataEntitlementSettlementV2.sol";
+import {
+    IProRataProofModeSource
+} from "./fixtures/pro-rata-entitlement-settlement-v2-candidate/IProRataProofModeSource.sol";
+import {
+    IPrfChainInstanceGenesis
+} from "./fixtures/pro-rata-entitlement-settlement-v2-candidate/IPrfChainInstanceGenesis.sol";
+
+contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken {
+    mapping(address => uint256) public override(IERC20ExactCandidate, IProRataSettlementToken) balanceOf;
+    mapping(address => mapping(address => uint256)) public override allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external override returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transfer(address to, uint256 amount)
+        external
+        override(IERC20ExactCandidate, IProRataSettlementToken)
+        returns (bool)
+    {
+        _move(msg.sender, to, amount);
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 amount)
+        external
+        override(IERC20ExactCandidate, IProRataSettlementToken)
+        returns (bool)
+    {
+        uint256 permitted = allowance[from][msg.sender];
+        require(permitted >= amount && balanceOf[from] >= amount, "transferFrom denied");
+        allowance[from][msg.sender] = permitted - amount;
+        _move(from, to, amount);
+        return true;
+    }
+
+    function _move(address from, address to, uint256 amount) private {
+        require(balanceOf[from] >= amount, "balance");
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+
+    contract BucketIntegrationModeSource is IProRataProofModeSource {
+        function currentEntitlementProofMode() external pure override returns (uint8) {
+            return 0;
+        }
+    }
+
+    contract BucketIntegrationGenesis is IPrfChainInstanceGenesis {
+        bytes32 private immutable _root;
+
+        constructor(bytes32 root) {
+            _root = root;
+        }
+
+        function chainInstanceGenesisRoot() external view override returns (bytes32) {
+            return _root;
+        }
+
+        function executionChainId() external view override returns (uint256) {
+            return block.chainid;
+        }
+
+        function genesisRuntimeCodeHash() external view override returns (bytes32) {
+            return address(this).codehash;
+        }
+
+        function isSealedState() external pure override returns (bool) {
+            return true;
+        }
+    }
+
+    contract BucketIntegrationVerifier is ISP1Verifier {
+        bytes32 private immutable _vkey;
+        bytes32 private immutable _proofHash;
+
+        constructor(bytes32 vkey, bytes32 proofHash) {
+            _vkey = vkey;
+            _proofHash = proofHash;
+        }
+
+        function verifyProof(bytes32 programVKey, bytes calldata, bytes calldata proof) external view override {
+            require(programVKey == _vkey && keccak256(proof) == _proofHash, "invalid test proof");
+        }
+    }
+
+    contract DepositorBucketControllerSettlementIntegrationCandidateTest is Test {
+        bytes32 private constant GENESIS = 0x88c4d0ca7ce42120b8059a6a4f894be3a8d8c563e5d228b5fd067932fe2aad73;
+        bytes32 private constant OPERATION = keccak256("bucket-real-settlement-integration-v1");
+        bytes32 private constant VKEY = keccak256("bucket-integration-test-vkey");
+        bytes32 private constant ELF = keccak256("bucket-integration-test-elf");
+        bytes private constant PROOF = hex"01020304";
+        bytes32 private constant RESERVE_POLICY = keccak256("bucket-integration-reserve-policy");
+        bytes32 private constant CONSENT_POLICY = keccak256("bucket-integration-consent-policy");
+        bytes32 private constant ACTIVATION_POLICY = keccak256("bucket-integration-proof-policy");
+        bytes32 private constant POLICY_PROFILE = keccak256("bucket-integration-entitlement-policy");
+        bytes32 private constant TABLE_NODE_DOMAIN = keccak256("prf.pro-rata-entitlement.table-node.v2");
+        bytes32 private constant TABLE_ROOT_DOMAIN = keccak256("prf.pro-rata-entitlement.table-root.v2");
+        bytes32 private constant CLAIM_NODE_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-node.v2");
+        bytes32 private constant CLAIM_ROOT_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-root.v2");
+        uint256 private constant AMOUNT = 10;
+
+        function testCandidateControllerAtomicallyActivatesAndSettlesOneRealBucket() external {
+            BucketIntegrationToken token = new BucketIntegrationToken();
+            uint256 nonce = vm.getNonce(address(this));
+            address predictedController = vm.computeCreateAddress(address(this), nonce + 5);
+            BucketIntegrationGenesis genesis = new BucketIntegrationGenesis(GENESIS);
+            BucketIntegrationModeSource proofModeSource = new BucketIntegrationModeSource();
+            CandidateSettlement settlement =
+                new CandidateSettlement(predictedController, genesis, GENESIS, proofModeSource);
+            BucketIntegrationVerifier verifier = new BucketIntegrationVerifier(VKEY, keccak256(PROOF));
+            BucketAdmissionV2Candidate admission =
+                new BucketAdmissionV2Candidate(ISP1Verifier(address(verifier)), address(verifier).codehash, VKEY, ELF);
+            DepositorBucketControllerV1Candidate controller = new DepositorBucketControllerV1Candidate(
+                IERC20ExactCandidate(address(token)),
+                IProRataSettlementV2Candidate(address(settlement)),
+                admission,
+                address(this),
+                RESERVE_POLICY,
+                CONSENT_POLICY,
+                ACTIVATION_POLICY,
+                address(token).codehash,
+                address(this).codehash,
+                address(settlement).codehash,
+                address(admission).codehash,
+                1_000,
+                1,
+                4_096
+            );
+            assertEq(address(controller), predictedController);
+            assertEq(settlement.operationAuthority(), address(controller));
+
+            uint64 expiry = uint64(block.timestamp + 1_000);
+            bytes32 contributionId = keccak256("bucket-integration-contribution");
+            DepositorBucketControllerV1Candidate.ContributionSliceV1 memory slice =
+                DepositorBucketControllerV1Candidate.ContributionSliceV1({
+                    contributionId: contributionId,
+                    depositor: address(this),
+                    token: address(token),
+                    controller: address(controller),
+                    sliceIndex: 0,
+                    amountToLock: AMOUNT,
+                    expectedContributionRevision: 1,
+                    consentNonce: 0,
+                    consentExpiry: expiry
+                });
+            bytes32[] memory sliceLeaves = new bytes32[](1);
+            sliceLeaves[0] = controller.contributionSliceLeaf(slice);
+            bytes32 slicesRoot = controller.contributionSlicesRoot(sliceLeaves, AMOUNT);
+
+            CandidateSettlement.Opening memory opening = CandidateSettlement.Opening({
+                index: 0,
+                claimIdentity: keccak256("bucket-integration-claim"),
+                beneficiary: address(0xBEEF),
+                amount: AMOUNT,
+                salt: keccak256("bucket-integration-salt")
+            });
+            bytes32 tableLeaf = _leaf(settlement, token, opening, true);
+            bytes32 claimLeaf = _leaf(settlement, token, opening, false);
+            bytes32 tableRoot = keccak256(abi.encode(TABLE_ROOT_DOMAIN, tableLeaf, uint256(1), AMOUNT));
+            bytes32 claimRoot = keccak256(abi.encode(CLAIM_ROOT_DOMAIN, claimLeaf, uint256(1), AMOUNT));
+
+            BucketAdmissionV2Candidate.ProposalContext memory context = _context(
+                address(controller), address(settlement), address(token), slicesRoot, expiry, tableRoot, claimRoot
+            );
+            BucketAdmissionV2Candidate.PublicValues memory publicValues = _publicValues(context);
+            bytes32 digest = controller.admitProposal(context, PROOF, abi.encode(publicValues));
+
+            token.mint(address(this), AMOUNT);
+            token.approve(address(controller), AMOUNT);
+            controller.deposit(contributionId, AMOUNT);
+            controller.registerContributionSlice(digest, slice, new bytes32[](0));
+
+            vm.prank(address(0xCA11));
+            controller.activate(digest);
+
+            CandidateSettlement.Operation memory activated = settlement.operation(OPERATION);
+            assertEq(uint256(activated.status), uint256(CandidateSettlement.Status.Activated));
+            assertEq(activated.amount, AMOUNT);
+            assertEq(activated.outstandingLiability, AMOUNT);
+            assertEq(token.balanceOf(address(controller)), 0);
+            assertEq(token.balanceOf(address(settlement)), AMOUNT);
+            assertEq(token.allowance(address(controller), address(settlement)), 0);
+            assertEq(settlement.totalCustodiedLiability(address(token)), AMOUNT);
+
+            assertEq(activated.entitlementTableRoot, context.entitlementTableRoot);
+            assertEq(activated.allocationClaimRoot, context.allocationClaimRoot);
+            assertEq(tableRoot, context.entitlementTableRoot);
+            assertEq(claimRoot, context.allocationClaimRoot);
+
+            settlement.withdraw(
+                OPERATION, opening, new bytes32[](0), false, new bytes32[](0), CandidateSettlement.ProofMode.Requested
+            );
+            assertEq(token.balanceOf(opening.beneficiary), AMOUNT);
+            assertEq(settlement.totalCustodiedLiability(address(token)), 0);
+            assertEq(settlement.operation(OPERATION).outstandingLiability, 0);
+            assertEq(uint256(settlement.operation(OPERATION).status), uint256(CandidateSettlement.Status.Closed));
+        }
+
+        function _context(
+            address controller,
+            address settlement,
+            address token,
+            bytes32 slicesRoot,
+            uint64 expiry,
+            bytes32 tableRoot,
+            bytes32 claimRoot
+        ) private view returns (BucketAdmissionV2Candidate.ProposalContext memory c) {
+            c.chainId = block.chainid;
+            c.controller = controller;
+            c.settlement = settlement;
+            c.operationId = OPERATION;
+            c.reservePolicyRoot = RESERVE_POLICY;
+            c.chainInstanceRoot = GENESIS;
+            c.token = token;
+            c.sourceAssetIdHash = keccak256("candidate-asset-id");
+            c.baseUnitScale = 18;
+            c.economicProfileId = keccak256("bucket-economic.candidate.v1");
+            c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
+            c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
+            c.admissionProfileId = keccak256("bucket-admission.candidate.v5");
+            c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
+            c.deploymentId = keccak256("bucket-integration-deployment");
+            c.allocationId = keccak256("bucket-integration-allocation");
+            c.policyProfile = POLICY_PROFILE;
+            c.economicAllocationRoot = keccak256("bucket-integration-economic-root");
+            c.exactVerificationInputRoot = keccak256("bucket-integration-input-root");
+            c.allocatorRequestRoot = keccak256("bucket-integration-request-root");
+            c.allocatorResultRoot = keccak256("bucket-integration-result-root");
+            c.beneficiaryMapRoot = keccak256("bucket-integration-beneficiary-root");
+            c.entitlementTableRoot = tableRoot;
+            c.allocationClaimRoot = claimRoot;
+            c.entitlementCount = 1;
+            c.exactEntitlementSum = AMOUNT;
+            c.activatedTotal = AMOUNT;
+            c.minimumProofMode = 0;
+            c.contributionSlicesRoot = slicesRoot;
+            c.contributionCount = 1;
+            c.lockCount = 1;
+            c.lockedTotal = AMOUNT;
+            c.safeAuthority = address(this);
+            c.consentPolicyId = CONSENT_POLICY;
+            c.activationProofPolicyId = ACTIVATION_POLICY;
+            c.proposalNonce = 1;
+            c.validAfter = uint64(block.timestamp);
+            c.expiresAt = expiry;
+            c.maximumLockDuration = 1_000;
+        }
+
+        function _publicValues(BucketAdmissionV2Candidate.ProposalContext memory c)
+            private
+            pure
+            returns (BucketAdmissionV2Candidate.PublicValues memory values)
+        {
+            values = BucketAdmissionV2Candidate.PublicValues({
+                fairnessSpecRoot: 0xe0650cf27f9ba13f2c1799ad0ee09ba79214edd1b80a625b5e63f75a7bc5c7f4,
+                conformanceCorpusRoot: 0xa6d723b27f154d6981cc41a7837ef7a9278ed3265eb98e4a480871845c5b97c1,
+                exactVerificationInputRoot: c.exactVerificationInputRoot,
+                allocatorRequestRoot: c.allocatorRequestRoot,
+                allocatorResultRoot: c.allocatorResultRoot,
+                economicAllocationRoot: c.economicAllocationRoot,
+                beneficiaryMapRoot: c.beneficiaryMapRoot,
+                entitlementTableRoot: c.entitlementTableRoot,
+                allocationClaimRoot: c.allocationClaimRoot,
+                entitlementCount: c.entitlementCount,
+                exactTotal: c.activatedTotal,
+                executionContextRoot: keccak256(
+                    abi.encode(
+                        keccak256("prf.bucket-execution-context.candidate.v1"),
+                        c.economicProfileId,
+                        c.allocationId,
+                        c.sourceAssetIdHash,
+                        uint256(c.baseUnitScale),
+                        c.allocatorPolicyId,
+                        c.entitlementProfileId,
+                        c.deploymentProfileId,
+                        c.chainId,
+                        c.chainInstanceRoot,
+                        c.controller,
+                        c.settlement,
+                        c.token,
+                        c.operationId,
+                        c.deploymentId,
+                        c.policyProfile,
+                        uint256(c.minimumProofMode),
+                        c.activatedTotal
+                    )
+                ),
+                minimumProofMode: c.minimumProofMode
+            });
+        }
+
+        function _leaf(
+            CandidateSettlement settlement,
+            BucketIntegrationToken token,
+            CandidateSettlement.Opening memory opening,
+            bool includeSalt
+        ) private view returns (bytes32) {
+            if (includeSalt) {
+                return keccak256(
+                    abi.encode(
+                        settlement.PROFILE_ID(),
+                        settlement.TABLE_LEAF_DOMAIN(),
+                        block.chainid,
+                        GENESIS,
+                        address(settlement),
+                        address(token),
+                        OPERATION,
+                        keccak256("bucket-integration-economic-root"),
+                        opening.index,
+                        opening.claimIdentity,
+                        opening.beneficiary,
+                        opening.amount,
+                        POLICY_PROFILE,
+                        uint8(CandidateSettlement.ProofMode.Requested),
+                        opening.salt
+                    )
+                );
+            }
+            return keccak256(
+                abi.encode(
+                    settlement.PROFILE_ID(),
+                    settlement.CLAIM_LEAF_DOMAIN(),
+                    block.chainid,
+                    GENESIS,
+                    address(settlement),
+                    address(token),
+                    OPERATION,
+                    keccak256("bucket-integration-economic-root"),
+                    opening.index,
+                    opening.claimIdentity,
+                    opening.beneficiary,
+                    opening.amount,
+                    POLICY_PROFILE,
+                    uint8(CandidateSettlement.ProofMode.Requested)
+                )
+            );
+        }
+    }
