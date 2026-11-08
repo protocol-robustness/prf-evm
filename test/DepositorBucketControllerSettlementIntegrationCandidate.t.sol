@@ -119,7 +119,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         bytes32 private constant TABLE_ROOT_DOMAIN = keccak256("prf.pro-rata-entitlement.table-root.v2");
         bytes32 private constant CLAIM_NODE_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-node.v2");
         bytes32 private constant CLAIM_ROOT_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-root.v2");
-        uint256 private constant AMOUNT = 10;
+        uint256 private constant AMOUNT = 11;
 
         function testCandidateControllerAtomicallyActivatesAndSettlesOneRealBucket() external {
             _runCandidateActivation(1, 1, false);
@@ -131,7 +131,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         }
 
         function testCandidateControllerActivatesMultipleDepositorsIntoMultipleBuckets() external {
-            _runCandidateActivation(2, 2, true);
+            _runCandidateActivation(3, 2, true);
         }
 
         function _runCandidateActivation(uint256 entitlementCount, uint256 contributionCount, bool reverseClaims)
@@ -160,7 +160,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                 address(settlement).codehash,
                 address(admission).codehash,
                 1_000,
-                2,
+                3,
                 4_096
             );
             assertEq(address(controller), predictedController);
@@ -177,7 +177,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                     token: address(token),
                     controller: address(controller),
                     sliceIndex: uint16(i),
-                    amountToLock: contributionCount == 1 ? AMOUNT : AMOUNT / contributionCount,
+                    amountToLock: contributionCount == 1 ? AMOUNT : (i == 0 ? 5 : 6),
                     expectedContributionRevision: 1,
                     consentNonce: 0,
                     consentExpiry: expiry
@@ -193,8 +193,10 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                 openings[i] = CandidateSettlement.Opening({
                     index: i,
                     claimIdentity: keccak256(abi.encode("bucket-integration-claim", i)),
-                    beneficiary: entitlementCount == 1 ? address(0xBEEF) : address(uint160(0xBEEF + i)),
-                    amount: entitlementCount == 1 ? AMOUNT : (i == 0 ? 4 : 6),
+                    beneficiary: _beneficiary(entitlementCount, i),
+                    amount: entitlementCount == 1
+                        ? AMOUNT
+                        : (entitlementCount == 2 ? (i == 0 ? 5 : 6) : (i == 0 ? 2 : (i == 1 ? 4 : 5))),
                     salt: keccak256(abi.encode("bucket-integration-salt", i))
                 });
                 tableLeaves[i] = _leaf(settlement, token, openings[i], true);
@@ -253,7 +255,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
 
             for (uint256 i; i < entitlementCount; ++i) {
                 uint256 claimIndex = reverseClaims ? entitlementCount - 1 - i : i;
-                bytes32[] memory tableSiblings = _siblings(tableLeaves, claimIndex);
+                bytes32[] memory tableSiblings = _siblings(tableLeaves, claimIndex, settlement.TABLE_NODE_DOMAIN());
                 settlement.withdraw(
                     OPERATION,
                     openings[claimIndex],
@@ -416,9 +418,28 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         }
 
         function _membersRoot(bytes32[] memory leaves, bytes32 nodeDomain) private pure returns (bytes32) {
-            if (leaves.length == 1) return leaves[0];
-            require(leaves.length == 2, "test supports one or two leaves");
-            return keccak256(abi.encodePacked(nodeDomain, leaves[0], leaves[1]));
+            bytes32[] memory level = leaves;
+            uint256 width = level.length;
+            while (width > 1) {
+                uint256 nextWidth = (width + 1) >> 1;
+                bytes32[] memory next = new bytes32[](nextWidth);
+                for (uint256 i; i < width; i += 2) {
+                    bytes32 right = i + 1 < width ? level[i + 1] : level[i];
+                    next[i >> 1] = keccak256(abi.encodePacked(nodeDomain, level[i], right));
+                }
+                level = next;
+                width = nextWidth;
+            }
+            return level[0];
+        }
+
+        function _beneficiary(uint256 entitlementCount, uint256 index) private pure returns (address) {
+            if (entitlementCount == 1) return address(0xBEEF);
+            if (entitlementCount == 2) return address(uint160(0xBEEF + index));
+            require(entitlementCount == 3, "test supports one to three buckets");
+            if (index == 0) return address(0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa);
+            if (index == 1) return address(0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB);
+            return address(0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC);
         }
 
         function _rootEnvelope(bytes32 rootDomain, bytes32 membersRoot, uint256 entitlementCount)
@@ -429,10 +450,31 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             return keccak256(abi.encode(rootDomain, membersRoot, entitlementCount, AMOUNT));
         }
 
-        function _siblings(bytes32[] memory leaves, uint256 index) private pure returns (bytes32[] memory siblings) {
-            if (leaves.length == 1) return new bytes32[](0);
-            require(leaves.length == 2, "test supports one or two leaves");
-            siblings = new bytes32[](1);
-            siblings[0] = leaves[index == 0 ? 1 : 0];
+        function _siblings(bytes32[] memory leaves, uint256 index, bytes32 nodeDomain)
+            private
+            pure
+            returns (bytes32[] memory siblings)
+        {
+            uint256 depth;
+            for (uint256 depthWidth = leaves.length; depthWidth > 1; depthWidth = (depthWidth + 1) >> 1) {
+                ++depth;
+            }
+            siblings = new bytes32[](depth);
+            bytes32[] memory level = leaves;
+            uint256 width = leaves.length;
+            uint256 cursor = index;
+            for (uint256 d; d < depth; ++d) {
+                uint256 siblingIndex = cursor ^ 1;
+                siblings[d] = siblingIndex < width ? level[siblingIndex] : level[cursor];
+                uint256 nextWidth = (width + 1) >> 1;
+                bytes32[] memory next = new bytes32[](nextWidth);
+                for (uint256 i; i < width; i += 2) {
+                    bytes32 right = i + 1 < width ? level[i + 1] : level[i];
+                    next[i >> 1] = keccak256(abi.encodePacked(nodeDomain, level[i], right));
+                }
+                level = next;
+                width = nextWidth;
+                cursor >>= 1;
+            }
         }
     }
