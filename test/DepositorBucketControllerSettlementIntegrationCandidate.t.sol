@@ -122,15 +122,21 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         uint256 private constant AMOUNT = 10;
 
         function testCandidateControllerAtomicallyActivatesAndSettlesOneRealBucket() external {
-            _runCandidateActivation(1, false);
+            _runCandidateActivation(1, 1, false);
         }
 
         function testCandidateControllerAtomicallyActivatesAndSettlesTwoBucketsInEitherOrder() external {
-            _runCandidateActivation(2, false);
-            _runCandidateActivation(2, true);
+            _runCandidateActivation(2, 1, false);
+            _runCandidateActivation(2, 1, true);
         }
 
-        function _runCandidateActivation(uint256 entitlementCount, bool reverseClaims) private {
+        function testCandidateControllerActivatesMultipleDepositorsIntoMultipleBuckets() external {
+            _runCandidateActivation(2, 2, true);
+        }
+
+        function _runCandidateActivation(uint256 entitlementCount, uint256 contributionCount, bool reverseClaims)
+            private
+        {
             BucketIntegrationToken token = new BucketIntegrationToken();
             uint256 nonce = vm.getNonce(address(this));
             address predictedController = vm.computeCreateAddress(address(this), nonce + 5);
@@ -161,21 +167,23 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             assertEq(settlement.operationAuthority(), address(controller));
 
             uint64 expiry = uint64(block.timestamp + 1_000);
-            bytes32 contributionId = keccak256("bucket-integration-contribution");
-            DepositorBucketControllerV1Candidate.ContributionSliceV1 memory slice =
-                DepositorBucketControllerV1Candidate.ContributionSliceV1({
-                    contributionId: contributionId,
-                    depositor: address(this),
+            DepositorBucketControllerV1Candidate.ContributionSliceV1[] memory slices =
+                new DepositorBucketControllerV1Candidate.ContributionSliceV1[](contributionCount);
+            bytes32[] memory sliceLeaves = new bytes32[](contributionCount);
+            for (uint256 i; i < contributionCount; ++i) {
+                slices[i] = DepositorBucketControllerV1Candidate.ContributionSliceV1({
+                    contributionId: keccak256(abi.encode("bucket-integration-contribution", i)),
+                    depositor: contributionCount == 1 ? address(this) : address(uint160(0xA110 + i)),
                     token: address(token),
                     controller: address(controller),
-                    sliceIndex: 0,
-                    amountToLock: AMOUNT,
+                    sliceIndex: uint16(i),
+                    amountToLock: contributionCount == 1 ? AMOUNT : AMOUNT / contributionCount,
                     expectedContributionRevision: 1,
                     consentNonce: 0,
                     consentExpiry: expiry
                 });
-            bytes32[] memory sliceLeaves = new bytes32[](1);
-            sliceLeaves[0] = controller.contributionSliceLeaf(slice);
+                sliceLeaves[i] = controller.contributionSliceLeaf(slices[i]);
+            }
             bytes32 slicesRoot = controller.contributionSlicesRoot(sliceLeaves, AMOUNT);
 
             CandidateSettlement.Opening[] memory openings = new CandidateSettlement.Opening[](entitlementCount);
@@ -207,15 +215,24 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                 expiry,
                 tableRoot,
                 claimRoot,
-                entitlementCount
+                entitlementCount,
+                contributionCount
             );
             BucketAdmissionV2Candidate.PublicValues memory publicValues = _publicValues(context);
             bytes32 digest = controller.admitProposal(context, PROOF, abi.encode(publicValues));
 
-            token.mint(address(this), AMOUNT);
-            token.approve(address(controller), AMOUNT);
-            controller.deposit(contributionId, AMOUNT);
-            controller.registerContributionSlice(digest, slice, new bytes32[](0));
+            for (uint256 i; i < contributionCount; ++i) {
+                address depositor = slices[i].depositor;
+                uint256 sliceAmount = slices[i].amountToLock;
+                token.mint(depositor, sliceAmount);
+                vm.startPrank(depositor);
+                token.approve(address(controller), sliceAmount);
+                controller.deposit(slices[i].contributionId, sliceAmount);
+                bytes32[] memory sliceProof = new bytes32[](contributionCount == 1 ? 0 : 1);
+                if (contributionCount == 2) sliceProof[0] = sliceLeaves[1 - i];
+                controller.registerContributionSlice(digest, slices[i], sliceProof);
+                vm.stopPrank();
+            }
 
             vm.prank(address(0xCA11));
             controller.activate(digest);
@@ -264,7 +281,8 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             uint64 expiry,
             bytes32 tableRoot,
             bytes32 claimRoot,
-            uint256 entitlementCount
+            uint256 entitlementCount,
+            uint256 contributionCount
         ) private view returns (BucketAdmissionV2Candidate.ProposalContext memory c) {
             c.chainId = block.chainid;
             c.controller = controller;
@@ -295,8 +313,8 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             c.activatedTotal = AMOUNT;
             c.minimumProofMode = 0;
             c.contributionSlicesRoot = slicesRoot;
-            c.contributionCount = 1;
-            c.lockCount = 1;
+            c.contributionCount = contributionCount;
+            c.lockCount = contributionCount;
             c.lockedTotal = AMOUNT;
             c.safeAuthority = address(this);
             c.consentPolicyId = CONSENT_POLICY;
