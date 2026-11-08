@@ -120,6 +120,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
         bytes32 private constant CLAIM_NODE_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-node.v2");
         bytes32 private constant CLAIM_ROOT_DOMAIN = keccak256("prf.pro-rata-entitlement.claim-root.v2");
         uint256 private constant AMOUNT = 11;
+        string private constant BUCKET_FIXTURE = "test/fixtures/bucket-entitlement-projection-candidate-v1.json";
 
         function testCandidateControllerAtomicallyActivatesAndSettlesOneRealBucket() external {
             _runCandidateActivation(1, 1, false);
@@ -189,18 +190,49 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             CandidateSettlement.Opening[] memory openings = new CandidateSettlement.Opening[](entitlementCount);
             bytes32[] memory tableLeaves = new bytes32[](entitlementCount);
             bytes32[] memory claimLeaves = new bytes32[](entitlementCount);
+            string memory fixture = entitlementCount == 3 ? vm.readFile(BUCKET_FIXTURE) : "";
+            uint256 independentlySummedEntitlements;
             for (uint256 i; i < entitlementCount; ++i) {
+                (address beneficiary, uint256 entitlementAmount, string memory bucketId) =
+                    _fixtureOrTestEntitlement(entitlementCount, i, fixture);
+                if (entitlementCount == 3) {
+                    assertEq(
+                        bucketId,
+                        i == 0 ? "a" : (i == 1 ? "b" : "c"),
+                        "portable vector rows must remain in canonical entitlement order"
+                    );
+                    uint256 allocatorAmount =
+                        vm.parseJsonUint(fixture, string.concat(".allocator-allocations[", vm.toString(i), "][1]"));
+                    assertEq(entitlementAmount, allocatorAmount, "projection amount differs from allocator result");
+                    independentlySummedEntitlements += entitlementAmount;
+                }
                 openings[i] = CandidateSettlement.Opening({
                     index: i,
-                    claimIdentity: keccak256(abi.encode("bucket-integration-claim", i)),
-                    beneficiary: _beneficiary(entitlementCount, i),
-                    amount: entitlementCount == 1
-                        ? AMOUNT
-                        : (entitlementCount == 2 ? (i == 0 ? 5 : 6) : (i == 0 ? 2 : (i == 1 ? 4 : 5))),
+                    claimIdentity: keccak256(abi.encode("bucket-integration-claim", OPERATION, bucketId)),
+                    beneficiary: beneficiary,
+                    amount: entitlementAmount,
                     salt: keccak256(abi.encode("bucket-integration-salt", i))
                 });
                 tableLeaves[i] = _leaf(settlement, token, openings[i], true);
                 claimLeaves[i] = _leaf(settlement, token, openings[i], false);
+            }
+            if (entitlementCount == 3) {
+                uint256 fixtureTotal = vm.parseJsonUint(fixture, ".exact-total");
+                assertTrue(vm.parseJsonBool(fixture, ".activation-accepted"));
+                assertEq(fixtureTotal, AMOUNT, "integration amount must match portable vector");
+                assertEq(
+                    independentlySummedEntitlements,
+                    fixtureTotal,
+                    "executable entitlements must independently sum to activated amount"
+                );
+                assertEq(
+                    vm.parseJsonBytes32(fixture, ".allocator-request-root"),
+                    0xd0bb90b49112932637a6e138b09230b95204c4f9e3dc729d9326a23b5fb70955
+                );
+                assertEq(
+                    vm.parseJsonBytes32(fixture, ".allocator-result-root"),
+                    0x267b54bf7cb34570bce8b936582581f625be16d727c28a38686f5ee9cad18531
+                );
             }
             bytes32 tableRoot = _rootEnvelope(
                 TABLE_ROOT_DOMAIN, _membersRoot(tableLeaves, settlement.TABLE_NODE_DOMAIN()), entitlementCount
@@ -433,13 +465,22 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             return level[0];
         }
 
-        function _beneficiary(uint256 entitlementCount, uint256 index) private pure returns (address) {
-            if (entitlementCount == 1) return address(0xBEEF);
-            if (entitlementCount == 2) return address(uint160(0xBEEF + index));
-            require(entitlementCount == 3, "test supports one to three buckets");
-            if (index == 0) return address(0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa);
-            if (index == 1) return address(0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB);
-            return address(0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC);
+        function _fixtureOrTestEntitlement(uint256 entitlementCount, uint256 index, string memory fixture)
+            private
+            pure
+            returns (address beneficiary, uint256 amount, string memory bucketId)
+        {
+            if (entitlementCount == 3) {
+                string memory entitlementPath = string.concat(".entitlements[", vm.toString(index), "]");
+                return (
+                    vm.parseJsonAddress(fixture, string.concat(entitlementPath, ".beneficiary")),
+                    vm.parseJsonUint(fixture, string.concat(entitlementPath, ".amount")),
+                    vm.parseJsonString(fixture, string.concat(entitlementPath, ".bucket-id"))
+                );
+            }
+            if (entitlementCount == 1) return (address(0xBEEF), AMOUNT, "only");
+            require(entitlementCount == 2, "test supports one to three buckets");
+            return (address(uint160(0xBEEF + index)), index == 0 ? 5 : 6, index == 0 ? "left" : "right");
         }
 
         function _rootEnvelope(bytes32 rootDomain, bytes32 membersRoot, uint256 entitlementCount)
