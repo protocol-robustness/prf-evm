@@ -306,16 +306,14 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.refund(CONTRIBUTION_A, 1);
             }
 
-            function testNonSafeCannotAdmitActivationProposal() external {
+            function testAnyoneCanAdmitVerifiedProposalWithoutLockingDepositorCredit() external {
                 uint256 liabilityBefore = controller.totalCreditedLiability();
-                vm.expectRevert(
-                    abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, address(0xBAD))
-                );
                 vm.prank(address(0xBAD));
-                controller.admitProposal(context, PROOF, publicValues);
+                bytes32 admittedDigest = controller.admitProposal(context, PROOF, publicValues);
 
+                assertEq(admittedDigest, digest);
                 assertEq(controller.totalCreditedLiability(), liabilityBefore);
-                assertEq(controller.getProposal(digest).registeredCount, 0);
+                assertEq(controller.getProposal(admittedDigest).registeredCount, 0);
                 (,, uint256 availableA) = _credit(CONTRIBUTION_A);
                 assertEq(availableA, 100);
             }
@@ -466,6 +464,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 vm.prank(OWNER_A);
                 controller.registerContributionSlice(secondDigest, secondSlice, new bytes32[](0));
 
+                vm.prank(OWNER_A);
                 controller.cancelProposal(digest);
                 vm.prank(OWNER_A);
                 controller.registerContributionSlice(secondDigest, secondSlice, new bytes32[](0));
@@ -559,19 +558,29 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(token.balanceOf(address(controller)), 0);
             }
 
-            function testSafeCancellationReleasesLocksForOwnerRefund() external {
+            function testOnlyRegisteredDepositorCanCancelAndEachOwnerCanRefund() external {
+                vm.expectRevert(
+                    abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, OWNER_A)
+                );
+                vm.prank(OWNER_A);
+                controller.cancelProposal(digest);
+
                 _registerBoth();
                 vm.prank(address(0xBEEF));
                 vm.expectRevert(
                     abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, address(0xBEEF))
                 );
                 controller.cancelProposal(digest);
+
+                vm.prank(OWNER_A);
                 controller.cancelProposal(digest);
                 vm.prank(OWNER_A);
                 controller.refund(CONTRIBUTION_A, 100);
                 vm.prank(OWNER_B);
                 controller.refund(CONTRIBUTION_B, 40);
                 assertEq(controller.totalCreditedLiability(), 0);
+                assertEq(token.balanceOf(OWNER_A), 100);
+                assertEq(token.balanceOf(OWNER_B), 40);
             }
 
             function testSettlementActivationFailureRollsBackConsumedLocksAndAllowance() external {

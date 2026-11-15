@@ -284,13 +284,12 @@ contract DepositorBucketControllerV1Candidate {
         emit Refunded(contributionId, credit.owner, amount, credit.revision);
     }
 
-    /// @notice Register an exact Safe-approved allocation proposal without moving depositor assets.
+    /// @notice Register an exact proof-verified allocation proposal without moving depositor assets.
     function admitProposal(
         BucketAdmissionV2Candidate.ProposalContext calldata context,
         bytes calldata proof,
         bytes calldata publicValues
     ) external returns (bytes32 proposalDigest) {
-        if (msg.sender != activationSafe) revert Unauthorized(msg.sender);
         if (proof.length > maximumProofBytes) revert ProofTooLarge(proof.length, maximumProofBytes);
         if (
             context.controller != address(this) || context.settlement != address(settlement)
@@ -382,11 +381,24 @@ contract DepositorBucketControllerV1Candidate {
         );
     }
 
-    /// @notice The configured Safe may cancel only a not-yet-activated proposal.
+    /// @notice A depositor with a registered slice may cancel before activation.
+    /// @dev Cancellation only makes each depositor's own locked credit refundable.
     function cancelProposal(bytes32 proposalDigest) external {
-        if (msg.sender != activationSafe) revert Unauthorized(msg.sender);
         Proposal storage proposal = _proposals[proposalDigest];
         if (proposal.state != ProposalState.Admitted) revert InvalidProposalState(proposal.state);
+
+        bool registeredDepositor;
+        for (uint16 i; i < proposal.contributionCount; i++) {
+            if (_sliceRegistered(proposalDigest, i)) {
+                bytes32 contributionId = _sliceContribution[proposalDigest][i];
+                if (_credits[contributionId].owner == msg.sender) {
+                    registeredDepositor = true;
+                    break;
+                }
+            }
+        }
+        if (!registeredDepositor) revert Unauthorized(msg.sender);
+
         proposal.state = ProposalState.Cancelled;
         emit ProposalCancelled(proposalDigest);
     }
