@@ -54,9 +54,9 @@ contract BucketAdmissionV2CandidateTest is Test {
         bytes32 digest = _verify(adapter, PROOF, publicValues, context);
         assertTrue(digest != bytes32(0));
 
-        context.safeAuthority = address(0x9911);
+        context.consentPolicyId = bytes32(uint256(0x9911));
         bytes32 changedContextDigest = _verify(adapter, PROOF, publicValues, context);
-        assertNotEq(changedContextDigest, digest, "Safe policy context must be committed");
+        assertNotEq(changedContextDigest, digest, "User consent policy context must be committed");
 
         BucketAdmissionV2ControllerCaller controller = new BucketAdmissionV2ControllerCaller();
         context = _context(address(0x1234));
@@ -269,7 +269,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             economicProfileId: keccak256("bucket-economic.candidate.v1"),
             allocatorPolicyId: keccak256("portable-pro-rata-allocation.v1"),
             entitlementProfileId: keccak256("deployment-scoped-claim-v2.candidate.v2"),
-            admissionProfileId: keccak256("bucket-admission.candidate.v5"),
+            admissionProfileId: keccak256("bucket-admission.candidate.v6"),
             deploymentProfileId: keccak256("bucket-execution.candidate.v1"),
             deploymentId: 0x2222222222222222222222222222222222222222222222222222222222222222,
             allocationId: keccak256("bucket-projection-v1"),
@@ -289,7 +289,6 @@ contract BucketAdmissionV2CandidateTest is Test {
             contributionCount: 1,
             lockCount: 1,
             lockedTotal: 7,
-            safeAuthority: address(0x3030),
             consentPolicyId: bytes32(uint256(0xc)),
             activationProofPolicyId: bytes32(uint256(0xd)),
             proposalNonce: 1,

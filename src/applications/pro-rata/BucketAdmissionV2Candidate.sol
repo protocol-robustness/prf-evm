@@ -8,10 +8,10 @@ import {ISP1Verifier} from "../../verification/interfaces/ISP1Verifier.sol";
 ///      values to proposal context; it does not register, lock, fund, or activate.
 contract BucketAdmissionV2Candidate {
     bytes32 public constant PUBLIC_VALUES_SCHEMA = keccak256("prf/bucket-admission-public-values.candidate.v5");
-    bytes32 public constant CONTEXT_DOMAIN = keccak256("prf/bucket-admission-proposal-context.candidate.v1");
-    bytes32 public constant STATEMENT_DOMAIN = keccak256("prf/bucket-admission-statement.candidate.v1");
+    bytes32 public constant CONTEXT_DOMAIN = keccak256("prf/bucket-admission-proposal-context.candidate.v2");
+    bytes32 public constant STATEMENT_DOMAIN = keccak256("prf/bucket-admission-statement.candidate.v2");
     bytes32 public constant EXECUTION_CONTEXT_DOMAIN = keccak256("prf.bucket-execution-context.candidate.v1");
-    bytes32 public constant ADMISSION_PROFILE_ID = keccak256("bucket-admission.candidate.v5");
+    bytes32 public constant ADMISSION_PROFILE_ID = keccak256("bucket-admission.candidate.v6");
     bytes32 public constant ECONOMIC_PROFILE_ID = keccak256("bucket-economic.candidate.v1");
     bytes32 public constant ALLOCATOR_POLICY_ID = keccak256("portable-pro-rata-allocation.v1");
     bytes32 public constant ENTITLEMENT_PROFILE_ID = keccak256("deployment-scoped-claim-v2.candidate.v2");
@@ -79,7 +79,6 @@ contract BucketAdmissionV2Candidate {
         uint256 contributionCount;
         uint256 lockCount;
         uint256 lockedTotal;
-        address safeAuthority;
         bytes32 consentPolicyId;
         bytes32 activationProofPolicyId;
         uint256 proposalNonce;
@@ -204,7 +203,7 @@ contract BucketAdmissionV2Candidate {
                 || context.entitlementTableRoot == bytes32(0) || context.allocationClaimRoot == bytes32(0)
                 || context.entitlementCount == 0 || context.activatedTotal == 0
                 || context.contributionSlicesRoot == bytes32(0) || context.contributionCount == 0
-                || context.lockCount == 0 || context.safeAuthority == address(0)
+                || context.lockCount == 0
                 || context.consentPolicyId == bytes32(0) || context.activationProofPolicyId == bytes32(0)
                 || context.minimumProofMode > 1 || context.maximumLockDuration == 0
                 || context.expiresAt <= context.validAfter

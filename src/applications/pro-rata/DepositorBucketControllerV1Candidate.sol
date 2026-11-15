@@ -66,8 +66,8 @@ interface IProRataSettlementV2Candidate {
 /// @dev Unadopted and not deployment-qualified. Constructor bounds are provisional; this contract must
 ///      not be deployed for custody until the admission, entitlement and deployment profiles are adopted.
 contract DepositorBucketControllerV1Candidate {
-    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v1");
-    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v1");
+    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v2");
+    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v2");
     bytes32 public constant AUTHORIZE_LOCK_AND_ACTIVATION =
         keccak256("prf.depositor-bucket-action.authorize-lock-and-activation.candidate.v1");
     bytes32 public constant SLICE_LEAF_DOMAIN = keccak256("prf.depositor-bucket-contribution-slice.candidate.v1");
@@ -130,12 +130,10 @@ contract DepositorBucketControllerV1Candidate {
     IERC20ExactCandidate public immutable token;
     IProRataSettlementV2Candidate public immutable settlement;
     BucketAdmissionV2Candidate public immutable admission;
-    address public immutable activationSafe;
     bytes32 public immutable reservePolicyRoot;
     bytes32 public immutable consentPolicyId;
     bytes32 public immutable activationProofPolicyId;
     bytes32 public immutable tokenCodeHash;
-    bytes32 public immutable activationSafeCodeHash;
     bytes32 public immutable settlementCodeHash;
     bytes32 public immutable admissionCodeHash;
     uint64 public immutable maximumLockDuration;
@@ -207,12 +205,10 @@ contract DepositorBucketControllerV1Candidate {
         IERC20ExactCandidate token_,
         IProRataSettlementV2Candidate settlement_,
         BucketAdmissionV2Candidate admission_,
-        address activationSafe_,
         bytes32 reservePolicyRoot_,
         bytes32 consentPolicyId_,
         bytes32 activationProofPolicyId_,
         bytes32 tokenCodeHash_,
-        bytes32 activationSafeCodeHash_,
         bytes32 settlementCodeHash_,
         bytes32 admissionCodeHash_,
         uint64 maximumLockDuration_,
@@ -221,11 +217,10 @@ contract DepositorBucketControllerV1Candidate {
     ) {
         if (
             address(token_).code.length == 0 || address(settlement_).code.length == 0
-                || address(admission_).code.length == 0 || activationSafe_ == address(0)
+                || address(admission_).code.length == 0
                 || reservePolicyRoot_ == bytes32(0) || consentPolicyId_ == bytes32(0)
                 || activationProofPolicyId_ == bytes32(0) || tokenCodeHash_ == bytes32(0)
-                || activationSafe_.code.length == 0 || activationSafeCodeHash_ == bytes32(0)
-                || address(token_).codehash != tokenCodeHash_ || activationSafe_.codehash != activationSafeCodeHash_
+                || address(token_).codehash != tokenCodeHash_
                 || settlementCodeHash_ == bytes32(0) || admissionCodeHash_ == bytes32(0)
                 || address(settlement_).codehash != settlementCodeHash_
                 || address(admission_).codehash != admissionCodeHash_ || maximumLockDuration_ == 0
@@ -235,12 +230,10 @@ contract DepositorBucketControllerV1Candidate {
         token = token_;
         settlement = settlement_;
         admission = admission_;
-        activationSafe = activationSafe_;
         reservePolicyRoot = reservePolicyRoot_;
         consentPolicyId = consentPolicyId_;
         activationProofPolicyId = activationProofPolicyId_;
         tokenCodeHash = tokenCodeHash_;
-        activationSafeCodeHash = activationSafeCodeHash_;
         settlementCodeHash = settlementCodeHash_;
         admissionCodeHash = admissionCodeHash_;
         maximumLockDuration = maximumLockDuration_;
@@ -293,7 +286,7 @@ contract DepositorBucketControllerV1Candidate {
         if (proof.length > maximumProofBytes) revert ProofTooLarge(proof.length, maximumProofBytes);
         if (
             context.controller != address(this) || context.settlement != address(settlement)
-                || context.token != address(token) || context.safeAuthority != activationSafe
+                || context.token != address(token)
                 || context.reservePolicyRoot != reservePolicyRoot || context.consentPolicyId != consentPolicyId
                 || context.activationProofPolicyId != activationProofPolicyId
                 || context.maximumLockDuration > maximumLockDuration || context.contributionCount > MAX_CONTRIBUTIONS

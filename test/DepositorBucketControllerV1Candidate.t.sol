@@ -249,12 +249,10 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                     IERC20ExactCandidate(address(token)),
                     IProRataSettlementV2Candidate(address(settlement)),
                     admission,
-                    address(this),
                     RESERVE_POLICY,
                     CONSENT_POLICY,
                     ACTIVATION_POLICY,
                     address(token).codehash,
-                    address(this).codehash,
                     address(settlement).codehash,
                     address(admission).codehash,
                     LOCK_DURATION,
@@ -308,10 +306,15 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
 
             function testAnyoneCanAdmitVerifiedProposalWithoutLockingDepositorCredit() external {
                 uint256 liabilityBefore = controller.totalCreditedLiability();
-                vm.prank(address(0xBAD));
-                bytes32 admittedDigest = controller.admitProposal(context, PROOF, publicValues);
+                BucketAdmissionV2Candidate.ProposalContext memory permissionlessContext = context;
+                permissionlessContext.operationId = keccak256("permissionless-operation");
+                permissionlessContext.proposalNonce = 2;
+                bytes memory permissionlessValues = abi.encode(_publicValues(permissionlessContext));
 
-                assertEq(admittedDigest, digest);
+                vm.prank(address(0xBAD));
+                bytes32 admittedDigest = controller.admitProposal(permissionlessContext, PROOF, permissionlessValues);
+
+                assertTrue(admittedDigest != digest);
                 assertEq(controller.totalCreditedLiability(), liabilityBefore);
                 assertEq(controller.getProposal(admittedDigest).registeredCount, 0);
                 (,, uint256 availableA) = _credit(CONTRIBUTION_A);
@@ -390,12 +393,10 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                     IERC20ExactCandidate(address(driftToken)),
                     IProRataSettlementV2Candidate(address(driftSettlement)),
                     admission,
-                    address(this),
                     RESERVE_POLICY,
                     CONSENT_POLICY,
                     ACTIVATION_POLICY,
                     address(driftToken).codehash,
-                    address(this).codehash,
                     address(driftSettlement).codehash,
                     address(admission).codehash,
                     LOCK_DURATION,
@@ -574,6 +575,11 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
 
                 vm.prank(OWNER_A);
                 controller.cancelProposal(digest);
+                (,, uint256 availableA) = _credit(CONTRIBUTION_A);
+                (,, uint256 availableB) = _credit(CONTRIBUTION_B);
+                assertEq(availableA, 100, "cancelling depositor regains the full contribution");
+                assertEq(availableB, 40, "other participant's registered lock also becomes available");
+
                 vm.prank(OWNER_A);
                 controller.refund(CONTRIBUTION_A, 100);
                 vm.prank(OWNER_B);
@@ -653,7 +659,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 c.economicProfileId = keccak256("bucket-economic.candidate.v1");
                 c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
                 c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
-                c.admissionProfileId = keccak256("bucket-admission.candidate.v5");
+                c.admissionProfileId = keccak256("bucket-admission.candidate.v6");
                 c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
                 c.deploymentId = bytes32(uint256(0x2222));
                 c.allocationId = keccak256("bucket-projection-v1");
@@ -673,7 +679,6 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 c.contributionCount = 2;
                 c.lockCount = 2;
                 c.lockedTotal = ACTIVATED_AMOUNT;
-                c.safeAuthority = address(this);
                 c.consentPolicyId = CONSENT_POLICY;
                 c.activationProofPolicyId = ACTIVATION_POLICY;
                 c.proposalNonce = 1;

@@ -152,12 +152,10 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                 IERC20ExactCandidate(address(token)),
                 IProRataSettlementV2Candidate(address(settlement)),
                 admission,
-                address(this),
                 RESERVE_POLICY,
                 CONSENT_POLICY,
                 ACTIVATION_POLICY,
                 address(token).codehash,
-                address(this).codehash,
                 address(settlement).codehash,
                 address(admission).codehash,
                 1_000,
@@ -330,7 +328,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             c.economicProfileId = keccak256("bucket-economic.candidate.v1");
             c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
             c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
-            c.admissionProfileId = keccak256("bucket-admission.candidate.v5");
+            c.admissionProfileId = keccak256("bucket-admission.candidate.v6");
             c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
             c.deploymentId = keccak256("bucket-integration-deployment");
             c.allocationId = keccak256("bucket-integration-allocation");
@@ -350,7 +348,6 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             c.contributionCount = contributionCount;
             c.lockCount = contributionCount;
             c.lockedTotal = AMOUNT;
-            c.safeAuthority = address(this);
             c.consentPolicyId = CONSENT_POLICY;
             c.activationProofPolicyId = ACTIVATION_POLICY;
             c.proposalNonce = 1;
