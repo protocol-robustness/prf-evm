@@ -321,6 +321,42 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(availableA, 100);
             }
 
+            function testFrontRunContextCannotConsumeOperationIdOrNonce() external {
+                BucketAdmissionV2Candidate.ProposalContext memory intendedContext = context;
+                intendedContext.operationId = keccak256("front-run-protected-operation");
+                intendedContext.proposalNonce = 2;
+                BucketAdmissionV2Candidate.PublicValues memory intendedValues = _publicValues(intendedContext);
+                bytes memory authorizedPublicValues = abi.encode(intendedValues);
+
+                BucketAdmissionV2Candidate.ProposalContext memory frontRunContext =
+                    abi.decode(abi.encode(intendedContext), (BucketAdmissionV2Candidate.ProposalContext));
+                frontRunContext.contributionSlicesRoot = keccak256("attacker-selected-slices");
+                frontRunContext.proposalNonce = 3;
+                frontRunContext.validAfter++;
+
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        BucketAdmissionV2Candidate.PublicValueMismatch.selector,
+                        uint8(13),
+                        keccak256(
+                            abi.encode(keccak256("prf/bucket-admission-proposal-context.candidate.v3"), frontRunContext)
+                        ),
+                        intendedValues.proposalContextRoot
+                    )
+                );
+                vm.prank(address(0xBAD));
+                controller.admitProposal(frontRunContext, PROOF, authorizedPublicValues);
+
+                assertFalse(controller.usedOperationId(intendedContext.operationId));
+                assertFalse(controller.usedProposalNonce(intendedContext.proposalNonce));
+                assertFalse(controller.usedProposalNonce(frontRunContext.proposalNonce));
+
+                bytes32 intendedDigest = controller.admitProposal(intendedContext, PROOF, authorizedPublicValues);
+                assertTrue(controller.usedOperationId(intendedContext.operationId));
+                assertTrue(controller.usedProposalNonce(intendedContext.proposalNonce));
+                assertEq(uint256(controller.getProposal(intendedDigest).state), uint256(1));
+            }
+
             function testDifferentDepositorCannotRegisterContributionSlice() external {
                 bytes32[] memory siblings = new bytes32[](1);
                 siblings[0] = leafB;
