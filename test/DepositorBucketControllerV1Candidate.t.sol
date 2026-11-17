@@ -430,6 +430,31 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertFalse(controller.sliceRegistered(shortConsentDigest, 0));
             }
 
+            function testExpiredAdmissionReleasesOperationIdAndNonceForCorrectContext() external {
+                BucketAdmissionV2Candidate.ProposalContext memory frontRunContext = context;
+                frontRunContext.operationId = keccak256("front-run-operation");
+                frontRunContext.proposalNonce = 2;
+                frontRunContext.contributionSlicesRoot = keccak256("unusable-slice-root");
+                frontRunContext.expiresAt = uint64(block.timestamp + 10);
+                bytes32 frontRunDigest =
+                    controller.admitProposal(frontRunContext, PROOF, abi.encode(_publicValues(frontRunContext)));
+                assertTrue(controller.usedOperationId(frontRunContext.operationId));
+                assertTrue(controller.usedProposalNonce(frontRunContext.proposalNonce));
+
+                vm.warp(frontRunContext.expiresAt);
+                controller.expireProposal(frontRunDigest);
+                assertFalse(controller.usedOperationId(frontRunContext.operationId));
+                assertFalse(controller.usedProposalNonce(frontRunContext.proposalNonce));
+
+                BucketAdmissionV2Candidate.ProposalContext memory intendedContext = context;
+                intendedContext.operationId = frontRunContext.operationId;
+                intendedContext.proposalNonce = frontRunContext.proposalNonce;
+                bytes32 intendedDigest =
+                    controller.admitProposal(intendedContext, PROOF, abi.encode(_publicValues(intendedContext)));
+                assertTrue(intendedDigest != frontRunDigest);
+                assertEq(uint256(controller.getProposal(intendedDigest).state), uint256(1));
+            }
+
             function testConcurrentProposalCannotReuseLockedCreditAndFreshConsentWorksAfterCancel() external {
                 bytes32[] memory firstProof = new bytes32[](1);
                 firstProof[0] = leafB;
@@ -659,7 +684,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 c.economicProfileId = keccak256("bucket-economic.candidate.v1");
                 c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
                 c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
-                c.admissionProfileId = keccak256("bucket-admission.candidate.v6");
+                c.admissionProfileId = keccak256("bucket-admission.candidate.v7");
                 c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
                 c.deploymentId = bytes32(uint256(0x2222));
                 c.allocationId = keccak256("bucket-projection-v1");
@@ -726,7 +751,10 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                             c.activatedTotal
                         )
                     ),
-                    minimumProofMode: c.minimumProofMode
+                    minimumProofMode: c.minimumProofMode,
+                    proposalContextRoot: keccak256(
+                        abi.encode(keccak256("prf/bucket-admission-proposal-context.candidate.v3"), c)
+                    )
                 });
             }
 

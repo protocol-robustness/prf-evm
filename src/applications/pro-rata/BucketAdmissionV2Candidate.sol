@@ -7,16 +7,16 @@ import {ISP1Verifier} from "../../verification/interfaces/ISP1Verifier.sol";
 /// @dev Unadopted and non-custodial. It verifies a proof and binds its public
 ///      values to proposal context; it does not register, lock, fund, or activate.
 contract BucketAdmissionV2Candidate {
-    bytes32 public constant PUBLIC_VALUES_SCHEMA = keccak256("prf/bucket-admission-public-values.candidate.v5");
-    bytes32 public constant CONTEXT_DOMAIN = keccak256("prf/bucket-admission-proposal-context.candidate.v2");
-    bytes32 public constant STATEMENT_DOMAIN = keccak256("prf/bucket-admission-statement.candidate.v2");
+    bytes32 public constant PUBLIC_VALUES_SCHEMA = keccak256("prf/bucket-admission-public-values.candidate.v6");
+    bytes32 public constant CONTEXT_DOMAIN = keccak256("prf/bucket-admission-proposal-context.candidate.v3");
+    bytes32 public constant STATEMENT_DOMAIN = keccak256("prf/bucket-admission-statement.candidate.v3");
     bytes32 public constant EXECUTION_CONTEXT_DOMAIN = keccak256("prf.bucket-execution-context.candidate.v1");
-    bytes32 public constant ADMISSION_PROFILE_ID = keccak256("bucket-admission.candidate.v6");
+    bytes32 public constant ADMISSION_PROFILE_ID = keccak256("bucket-admission.candidate.v7");
     bytes32 public constant ECONOMIC_PROFILE_ID = keccak256("bucket-economic.candidate.v1");
     bytes32 public constant ALLOCATOR_POLICY_ID = keccak256("portable-pro-rata-allocation.v1");
     bytes32 public constant ENTITLEMENT_PROFILE_ID = keccak256("deployment-scoped-claim-v2.candidate.v2");
     bytes32 public constant DEPLOYMENT_PROFILE_ID = keccak256("bucket-execution.candidate.v1");
-    uint256 public constant PUBLIC_VALUES_LENGTH = 13 * 32;
+    uint256 public constant PUBLIC_VALUES_LENGTH = 14 * 32;
 
     bytes32 public constant FAIRNESS_SPEC_ROOT = 0xe0650cf27f9ba13f2c1799ad0ee09ba79214edd1b80a625b5e63f75a7bc5c7f4;
     bytes32 public constant CONFORMANCE_CORPUS_ROOT =
@@ -42,6 +42,8 @@ contract BucketAdmissionV2Candidate {
         uint256 exactTotal;
         bytes32 executionContextRoot;
         uint256 minimumProofMode;
+        /// @dev The SP1 program must emit the hash of the complete ProposalContext.
+        bytes32 proposalContextRoot;
     }
 
     /// @dev Candidate fields mirror the P1-03 proposal context. This is not a
@@ -163,6 +165,8 @@ contract BucketAdmissionV2Candidate {
         );
         _requireHash(11, executionContextRoot, values.executionContextRoot);
         _requireAmount(12, context.minimumProofMode, values.minimumProofMode);
+        bytes32 contextRoot = keccak256(abi.encode(CONTEXT_DOMAIN, context));
+        _requireHash(13, contextRoot, values.proposalContextRoot);
         if (
             context.exactEntitlementSum != context.activatedTotal || context.lockedTotal != context.activatedTotal
                 || context.lockCount != context.contributionCount
@@ -170,7 +174,6 @@ contract BucketAdmissionV2Candidate {
             revert InvalidProposalContext();
         }
 
-        bytes32 contextRoot = keccak256(abi.encode(CONTEXT_DOMAIN, context));
         admissionStatementDigest = keccak256(
             abi.encode(STATEMENT_DOMAIN, PUBLIC_VALUES_SCHEMA, verifierIdentity, contextRoot, keccak256(publicValues))
         );
@@ -203,10 +206,9 @@ contract BucketAdmissionV2Candidate {
                 || context.entitlementTableRoot == bytes32(0) || context.allocationClaimRoot == bytes32(0)
                 || context.entitlementCount == 0 || context.activatedTotal == 0
                 || context.contributionSlicesRoot == bytes32(0) || context.contributionCount == 0
-                || context.lockCount == 0
-                || context.consentPolicyId == bytes32(0) || context.activationProofPolicyId == bytes32(0)
-                || context.minimumProofMode > 1 || context.maximumLockDuration == 0
-                || context.expiresAt <= context.validAfter
+                || context.lockCount == 0 || context.consentPolicyId == bytes32(0)
+                || context.activationProofPolicyId == bytes32(0) || context.minimumProofMode > 1
+                || context.maximumLockDuration == 0 || context.expiresAt <= context.validAfter
                 || uint256(context.expiresAt) - uint256(context.validAfter) > context.maximumLockDuration
         ) revert InvalidProposalContext();
     }

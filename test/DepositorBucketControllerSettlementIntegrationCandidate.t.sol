@@ -328,7 +328,7 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             c.economicProfileId = keccak256("bucket-economic.candidate.v1");
             c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
             c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
-            c.admissionProfileId = keccak256("bucket-admission.candidate.v6");
+            c.admissionProfileId = keccak256("bucket-admission.candidate.v7");
             c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
             c.deploymentId = keccak256("bucket-integration-deployment");
             c.allocationId = keccak256("bucket-integration-allocation");
@@ -395,7 +395,10 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
                         c.activatedTotal
                     )
                 ),
-                minimumProofMode: c.minimumProofMode
+                minimumProofMode: c.minimumProofMode,
+                proposalContextRoot: keccak256(
+                    abi.encode(keccak256("prf/bucket-admission-proposal-context.candidate.v3"), c)
+                )
             });
         }
 

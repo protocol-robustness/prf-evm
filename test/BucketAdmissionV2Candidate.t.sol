@@ -44,19 +44,26 @@ contract BucketAdmissionV2CandidateTest is Test {
     bytes private constant PROOF = hex"01020304";
 
     function test_verifies_exact_statement_and_returns_context_bound_digest() external {
+        BucketAdmissionV2Candidate.ProposalContext memory context =
+            _context(address(0x4444444444444444444444444444444444444444));
         BucketAdmissionV2Candidate.PublicValues memory values = _values();
         bytes memory publicValues = abi.encode(values);
         BucketAdmissionV2MockVerifier verifier = _mock(publicValues);
         BucketAdmissionV2Candidate adapter = _adapter(verifier);
-        BucketAdmissionV2Candidate.ProposalContext memory context =
-            _context(address(0x4444444444444444444444444444444444444444));
 
         bytes32 digest = _verify(adapter, PROOF, publicValues, context);
         assertTrue(digest != bytes32(0));
 
         context.consentPolicyId = bytes32(uint256(0x9911));
-        bytes32 changedContextDigest = _verify(adapter, PROOF, publicValues, context);
-        assertNotEq(changedContextDigest, digest, "User consent policy context must be committed");
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                BucketAdmissionV2Candidate.PublicValueMismatch.selector,
+                uint8(13),
+                _contextRoot(context),
+                values.proposalContextRoot
+            )
+        );
+        _verify(adapter, PROOF, publicValues, context);
 
         BucketAdmissionV2ControllerCaller controller = new BucketAdmissionV2ControllerCaller();
         context = _context(address(0x1234));
@@ -65,6 +72,30 @@ contract BucketAdmissionV2CandidateTest is Test {
             abi.encodeWithSelector(BucketAdmissionV2Candidate.UnauthorizedController.selector, address(controller))
         );
         controller.verify(adapter, PROOF, publicValues, context);
+    }
+
+    function test_rejectsReusedProofWhenContributionConsentContextChanges() external {
+        BucketAdmissionV2Candidate.ProposalContext memory context =
+            _context(address(0x4444444444444444444444444444444444444444));
+        BucketAdmissionV2Candidate.PublicValues memory values = _values();
+        bytes memory publicValues = abi.encode(values);
+        BucketAdmissionV2Candidate adapter = _adapter(_mock(publicValues));
+
+        assertTrue(_verify(adapter, PROOF, publicValues, context) != bytes32(0));
+
+        context.contributionSlicesRoot = bytes32(uint256(0x123456));
+        vm.expectRevert();
+        _verify(adapter, PROOF, publicValues, context);
+
+        context = _context(address(0x4444444444444444444444444444444444444444));
+        context.proposalNonce++;
+        vm.expectRevert();
+        _verify(adapter, PROOF, publicValues, context);
+
+        context = _context(address(0x4444444444444444444444444444444444444444));
+        context.validAfter++;
+        vm.expectRevert();
+        _verify(adapter, PROOF, publicValues, context);
     }
 
     function test_rejects_wrong_roots_count_total_length_and_proof() external {
@@ -185,6 +216,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             _context(address(0x4444444444444444444444444444444444444444));
         context.minimumProofMode = 1;
         values.executionContextRoot = 0x50ac7c3985c2c85c916445931c4127f7968cfe21d311aedd37f4f4b8e6df95f1;
+        values.proposalContextRoot = _contextRoot(context);
         publicValues = abi.encode(values);
         verifier = _mock(publicValues);
         adapter = _adapter(verifier);
@@ -234,6 +266,8 @@ contract BucketAdmissionV2CandidateTest is Test {
     }
 
     function _values() private pure returns (BucketAdmissionV2Candidate.PublicValues memory) {
+        BucketAdmissionV2Candidate.ProposalContext memory context =
+            _context(address(0x4444444444444444444444444444444444444444));
         return BucketAdmissionV2Candidate.PublicValues({
             fairnessSpecRoot: 0xe0650cf27f9ba13f2c1799ad0ee09ba79214edd1b80a625b5e63f75a7bc5c7f4,
             conformanceCorpusRoot: 0xa6d723b27f154d6981cc41a7837ef7a9278ed3265eb98e4a480871845c5b97c1,
@@ -247,8 +281,13 @@ contract BucketAdmissionV2CandidateTest is Test {
             entitlementCount: 2,
             exactTotal: 7,
             executionContextRoot: 0x2220ce77777e284750e32ce60416eaba391752b8e8df2500cd04b2c21c975073,
-            minimumProofMode: 0
+            minimumProofMode: 0,
+            proposalContextRoot: _contextRoot(context)
         });
+    }
+
+    function _contextRoot(BucketAdmissionV2Candidate.ProposalContext memory context) private pure returns (bytes32) {
+        return keccak256(abi.encode(keccak256("prf/bucket-admission-proposal-context.candidate.v3"), context));
     }
 
     function _context(address controller)
@@ -269,7 +308,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             economicProfileId: keccak256("bucket-economic.candidate.v1"),
             allocatorPolicyId: keccak256("portable-pro-rata-allocation.v1"),
             entitlementProfileId: keccak256("deployment-scoped-claim-v2.candidate.v2"),
-            admissionProfileId: keccak256("bucket-admission.candidate.v6"),
+            admissionProfileId: keccak256("bucket-admission.candidate.v7"),
             deploymentProfileId: keccak256("bucket-execution.candidate.v1"),
             deploymentId: 0x2222222222222222222222222222222222222222222222222222222222222222,
             allocationId: keccak256("bucket-projection-v1"),

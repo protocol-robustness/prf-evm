@@ -66,8 +66,8 @@ interface IProRataSettlementV2Candidate {
 /// @dev Unadopted and not deployment-qualified. Constructor bounds are provisional; this contract must
 ///      not be deployed for custody until the admission, entitlement and deployment profiles are adopted.
 contract DepositorBucketControllerV1Candidate {
-    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v2");
-    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v2");
+    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v3");
+    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v3");
     bytes32 public constant AUTHORIZE_LOCK_AND_ACTIVATION =
         keccak256("prf.depositor-bucket-action.authorize-lock-and-activation.candidate.v1");
     bytes32 public constant SLICE_LEAF_DOMAIN = keccak256("prf.depositor-bucket-contribution-slice.candidate.v1");
@@ -110,6 +110,7 @@ contract DepositorBucketControllerV1Candidate {
         ProposalState state;
         bytes32 admissionStatementDigest;
         bytes32 operationId;
+        uint256 proposalNonce;
         bytes32 contributionSlicesRoot;
         bytes32 economicAllocationRoot;
         bytes32 entitlementTableRoot;
@@ -217,10 +218,9 @@ contract DepositorBucketControllerV1Candidate {
     ) {
         if (
             address(token_).code.length == 0 || address(settlement_).code.length == 0
-                || address(admission_).code.length == 0
-                || reservePolicyRoot_ == bytes32(0) || consentPolicyId_ == bytes32(0)
-                || activationProofPolicyId_ == bytes32(0) || tokenCodeHash_ == bytes32(0)
-                || address(token_).codehash != tokenCodeHash_
+                || address(admission_).code.length == 0 || reservePolicyRoot_ == bytes32(0)
+                || consentPolicyId_ == bytes32(0) || activationProofPolicyId_ == bytes32(0)
+                || tokenCodeHash_ == bytes32(0) || address(token_).codehash != tokenCodeHash_
                 || settlementCodeHash_ == bytes32(0) || admissionCodeHash_ == bytes32(0)
                 || address(settlement_).codehash != settlementCodeHash_
                 || address(admission_).codehash != admissionCodeHash_ || maximumLockDuration_ == 0
@@ -283,11 +283,13 @@ contract DepositorBucketControllerV1Candidate {
         bytes calldata proof,
         bytes calldata publicValues
     ) external returns (bytes32 proposalDigest) {
-        if (proof.length > maximumProofBytes) revert ProofTooLarge(proof.length, maximumProofBytes);
+        if (proof.length > maximumProofBytes) {
+            revert ProofTooLarge(proof.length, maximumProofBytes);
+        }
         if (
             context.controller != address(this) || context.settlement != address(settlement)
-                || context.token != address(token)
-                || context.reservePolicyRoot != reservePolicyRoot || context.consentPolicyId != consentPolicyId
+                || context.token != address(token) || context.reservePolicyRoot != reservePolicyRoot
+                || context.consentPolicyId != consentPolicyId
                 || context.activationProofPolicyId != activationProofPolicyId
                 || context.maximumLockDuration > maximumLockDuration || context.contributionCount > MAX_CONTRIBUTIONS
                 || context.lockCount != context.contributionCount || context.entitlementCount > maximumEntitlementCount
@@ -305,6 +307,7 @@ contract DepositorBucketControllerV1Candidate {
             state: ProposalState.Admitted,
             admissionStatementDigest: admissionDigest,
             operationId: context.operationId,
+            proposalNonce: context.proposalNonce,
             contributionSlicesRoot: context.contributionSlicesRoot,
             economicAllocationRoot: context.economicAllocationRoot,
             entitlementTableRoot: context.entitlementTableRoot,
@@ -393,6 +396,7 @@ contract DepositorBucketControllerV1Candidate {
         if (!registeredDepositor) revert Unauthorized(msg.sender);
 
         proposal.state = ProposalState.Cancelled;
+        _releaseAdmissionIdentifiers(proposal);
         emit ProposalCancelled(proposalDigest);
     }
 
@@ -402,7 +406,15 @@ contract DepositorBucketControllerV1Candidate {
         if (proposal.state != ProposalState.Admitted) revert InvalidProposalState(proposal.state);
         if (block.timestamp < proposal.expiresAt) revert NotExpired(proposal.expiresAt);
         proposal.state = ProposalState.Expired;
+        _releaseAdmissionIdentifiers(proposal);
         emit ProposalExpired(proposalDigest);
+    }
+
+    /// @dev Failed proposals must not permanently consume identifiers that were
+    ///      never activated. The proposal digest itself remains consumed to prevent replay.
+    function _releaseAdmissionIdentifiers(Proposal storage proposal) private {
+        usedOperationId[proposal.operationId] = false;
+        usedProposalNonce[proposal.proposalNonce] = false;
     }
 
     /// @notice Anyone can release one terminal proposal lock; refund also performs this lazily.
