@@ -12,6 +12,18 @@ roots. The adapter recomputes the root from the submitted context and rejects a
 proof whose public value commits to a different context. The same root is used
 in the returned admission statement digest.
 
+Admission is permissionless. Anyone holding a valid proof and its matching
+context can submit that exact proposal first; admission reserves its operation
+ID and proposal nonce until a registered depositor cancels the proposal or it
+expires. An admission with no registered depositor can only be cleared by
+expiry. Context
+binding prevents a caller from changing the committed context with a copied
+proof, but it does not prevent front-running an identical valid admission or
+temporary reservation of its identifiers. Depositor credit is not locked by
+admission: each slice still requires a direct call from its recorded depositor. Reviewers
+should treat the temporary reservation and timing control as explicit
+permissionless-admission behavior, not as prevented by context binding.
+
 The candidate profile is now `bucket-admission.candidate.v7`; the controller
 profile and proposal digest domain are version 3. Proofs for earlier candidate
 schemas do not satisfy the new public-values length and context commitment.

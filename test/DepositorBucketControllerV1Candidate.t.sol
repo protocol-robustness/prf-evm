@@ -321,7 +321,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(availableA, 100);
             }
 
-            function testFrontRunContextCannotConsumeOperationIdOrNonce() external {
+            function testModifiedContextCannotConsumeOperationIdOrNonce() external {
                 BucketAdmissionV2Candidate.ProposalContext memory intendedContext = context;
                 intendedContext.operationId = keccak256("front-run-protected-operation");
                 intendedContext.proposalNonce = 2;
@@ -355,6 +355,27 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertTrue(controller.usedOperationId(intendedContext.operationId));
                 assertTrue(controller.usedProposalNonce(intendedContext.proposalNonce));
                 assertEq(uint256(controller.getProposal(intendedDigest).state), uint256(1));
+            }
+
+            function testCopiedValidAdmissionMayReserveIdentifiersUntilExpiry() external {
+                BucketAdmissionV2Candidate.ProposalContext memory copiedContext = context;
+                copiedContext.operationId = keccak256("copied-valid-admission");
+                copiedContext.proposalNonce = 2;
+                bytes memory copiedPublicValues = abi.encode(_publicValues(copiedContext));
+
+                vm.prank(address(0xBAD));
+                bytes32 admittedDigest = controller.admitProposal(copiedContext, PROOF, copiedPublicValues);
+                assertTrue(controller.usedOperationId(copiedContext.operationId));
+                assertTrue(controller.usedProposalNonce(copiedContext.proposalNonce));
+
+                vm.expectRevert(DepositorBucketControllerV1Candidate.InvalidProposal.selector);
+                controller.admitProposal(copiedContext, PROOF, copiedPublicValues);
+                assertEq(uint256(controller.getProposal(admittedDigest).state), uint256(1));
+
+                vm.warp(copiedContext.expiresAt);
+                controller.expireProposal(admittedDigest);
+                assertFalse(controller.usedOperationId(copiedContext.operationId));
+                assertFalse(controller.usedProposalNonce(copiedContext.proposalNonce));
             }
 
             function testDifferentDepositorCannotRegisterContributionSlice() external {
