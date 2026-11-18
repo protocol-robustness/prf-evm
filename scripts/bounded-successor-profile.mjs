@@ -116,6 +116,12 @@ export function validateProfile(profile) {
   return errors;
 }
 
+/**
+ * Check transition consistency after the caller obtains currentRoot/newRoot
+ * from PRF's canonical chain-configuration.v1 root producer. This module does
+ * not implement that canonical encoder; it binds the supplied registry roots
+ * to their configuration fields and checks the bounded field/epoch rules.
+ */
 export function validateTransition({ currentRoot, expectedParentRoot, currentRegistryRoot, expectedParentRegistryRoot,
   newRoot, newRegistryRoot, currentEpoch, nextEpoch, parentConfiguration, newConfiguration }) {
   const errors = [];
@@ -139,6 +145,12 @@ export function validateTransition({ currentRoot, expectedParentRoot, currentReg
     for (const key of CONFIG_ROOT_FIELDS) {
       if (!ROOT_RE.test(config[key] ?? '')) errors.push(`${label}.${key} must be a canonical sha256 reference`);
     }
+  }
+  if (parentConfiguration?.['verifier-registry/root'] !== currentRegistryRoot) {
+    errors.push('current verifier-registry root does not match parent configuration');
+  }
+  if (newConfiguration?.['verifier-registry/root'] !== newRegistryRoot) {
+    errors.push('successor verifier-registry root does not match new configuration');
   }
   const changedFields = parentConfiguration && newConfiguration
     ? CONFIG_ROOT_FIELDS.filter((key) => parentConfiguration[key] !== newConfiguration[key])

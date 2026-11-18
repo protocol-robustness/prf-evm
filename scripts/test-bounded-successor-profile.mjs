@@ -6,6 +6,7 @@ import { validateProfile, validateTransition, evaluatePublicReadiness, PINNED } 
 const profile = JSON.parse(await readFile(new URL('../config/bounded-successor-entitlement.profile.v1.json', import.meta.url)));
 const rootA = `sha256:${'1'.repeat(64)}`;
 const rootB = `sha256:${'2'.repeat(64)}`;
+const rootC = `sha256:${'3'.repeat(64)}`;
 const config = (registryRoot = rootA, policyRoot = rootA) => ({
   'configuration/schema': 'chain-configuration.v1',
   'module-registry/root': rootA,
@@ -60,6 +61,15 @@ test('rejects parent mismatch, epoch replay, and broadened configuration change'
   assert.ok(validateTransition({ ...base, expectedParentRoot: rootB }).some((e) => e.includes('parent configuration')));
   assert.ok(validateTransition({ ...base, currentEpoch: 1, nextEpoch: 1 }).some((e) => e.includes('epoch')));
   assert.ok(validateTransition({ ...base, newConfiguration: config(rootB, rootB) }).some((e) => e.includes('only')));
+});
+test('rejects declared registry roots that differ from configuration subroots', () => {
+  const base = { currentRoot: rootA, expectedParentRoot: rootA, currentRegistryRoot: rootA,
+    expectedParentRegistryRoot: rootA, newRoot: rootB, newRegistryRoot: rootB, currentEpoch: 0,
+    nextEpoch: 1, parentConfiguration: config(rootA), newConfiguration: config(rootB) };
+  assert.ok(validateTransition({ ...base, currentRegistryRoot: rootC })
+    .some((e) => e.includes('current verifier-registry root')));
+  assert.ok(validateTransition({ ...base, newRegistryRoot: rootC })
+    .some((e) => e.includes('successor verifier-registry root')));
 });
 test('public readiness fails closed for local fixtures and unresolved identities/approval', () => {
   const result = evaluatePublicReadiness(profile, {}, { chainId: 84532, localFixture: true });
