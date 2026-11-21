@@ -12,6 +12,7 @@ interface IERC20ExactCandidate {
 }
 
 interface IProRataSettlementV2Candidate {
+    function PROFILE_ID() external view returns (bytes32);
     enum Status {
         None,
         Created,
@@ -66,8 +67,8 @@ interface IProRataSettlementV2Candidate {
 /// @dev Unadopted and not deployment-qualified. Constructor bounds are provisional; this contract must
 ///      not be deployed for custody until the admission, entitlement and deployment profiles are adopted.
 contract DepositorBucketControllerV1Candidate {
-    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v3");
-    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v3");
+    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v4");
+    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v4");
     bytes32 public constant AUTHORIZE_LOCK_AND_ACTIVATION =
         keccak256("prf.depositor-bucket-action.authorize-lock-and-activation.candidate.v1");
     bytes32 public constant SLICE_LEAF_DOMAIN = keccak256("prf.depositor-bucket-contribution-slice.candidate.v1");
@@ -131,10 +132,12 @@ contract DepositorBucketControllerV1Candidate {
     IERC20ExactCandidate public immutable token;
     IProRataSettlementV2Candidate public immutable settlement;
     BucketAdmissionV2Candidate public immutable admission;
+    address public immutable activationSafe;
     bytes32 public immutable reservePolicyRoot;
     bytes32 public immutable consentPolicyId;
     bytes32 public immutable activationProofPolicyId;
     bytes32 public immutable tokenCodeHash;
+    bytes32 public immutable activationSafeCodeHash;
     bytes32 public immutable settlementCodeHash;
     bytes32 public immutable admissionCodeHash;
     uint64 public immutable maximumLockDuration;
@@ -159,6 +162,9 @@ contract DepositorBucketControllerV1Candidate {
     error InvalidProposal();
     error InvalidProposalState(ProposalState state);
     error InvalidContribution();
+    error ContributionAlreadyActivated(bytes32 contributionId);
+    error ConsentRevisionOverflow();
+    error ConsentNonceOverflow();
     error InvalidContributionSlice();
     error InvalidSliceProof();
     error DuplicateSlice(uint16 index);
@@ -206,10 +212,12 @@ contract DepositorBucketControllerV1Candidate {
         IERC20ExactCandidate token_,
         IProRataSettlementV2Candidate settlement_,
         BucketAdmissionV2Candidate admission_,
+        address activationSafe_,
         bytes32 reservePolicyRoot_,
         bytes32 consentPolicyId_,
         bytes32 activationProofPolicyId_,
         bytes32 tokenCodeHash_,
+        bytes32 activationSafeCodeHash_,
         bytes32 settlementCodeHash_,
         bytes32 admissionCodeHash_,
         uint64 maximumLockDuration_,
@@ -218,22 +226,27 @@ contract DepositorBucketControllerV1Candidate {
     ) {
         if (
             address(token_).code.length == 0 || address(settlement_).code.length == 0
-                || address(admission_).code.length == 0 || reservePolicyRoot_ == bytes32(0)
+                || address(admission_).code.length == 0 || activationSafe_ == address(0)
+                || activationSafe_.code.length == 0 || activationSafeCodeHash_ == bytes32(0)
+                || activationSafe_.codehash != activationSafeCodeHash_ || reservePolicyRoot_ == bytes32(0)
                 || consentPolicyId_ == bytes32(0) || activationProofPolicyId_ == bytes32(0)
                 || tokenCodeHash_ == bytes32(0) || address(token_).codehash != tokenCodeHash_
                 || settlementCodeHash_ == bytes32(0) || admissionCodeHash_ == bytes32(0)
                 || address(settlement_).codehash != settlementCodeHash_
                 || address(admission_).codehash != admissionCodeHash_ || maximumLockDuration_ == 0
                 || maximumEntitlementCount_ == 0 || maximumProofBytes_ == 0
+                || settlement_.PROFILE_ID() != admission_.ENTITLEMENT_PROFILE_ID()
                 || settlement_.operationAuthority() != address(this)
         ) revert InvalidConfiguration();
         token = token_;
         settlement = settlement_;
         admission = admission_;
+        activationSafe = activationSafe_;
         reservePolicyRoot = reservePolicyRoot_;
         consentPolicyId = consentPolicyId_;
         activationProofPolicyId = activationProofPolicyId_;
         tokenCodeHash = tokenCodeHash_;
+        activationSafeCodeHash = activationSafeCodeHash_;
         settlementCodeHash = settlementCodeHash_;
         admissionCodeHash = admissionCodeHash_;
         maximumLockDuration = maximumLockDuration_;
@@ -247,6 +260,8 @@ contract DepositorBucketControllerV1Candidate {
         Credit storage credit = _credits[contributionId];
         if (credit.owner == address(0)) credit.owner = msg.sender;
         if (credit.owner != msg.sender) revert Unauthorized(msg.sender);
+        if (credit.consumed != 0) revert ContributionAlreadyActivated(contributionId);
+        _requireRevisionAvailable(credit);
         _syncExpiredLock(contributionId, credit);
 
         uint256 beforeBalance = token.balanceOf(address(this));
@@ -265,6 +280,7 @@ contract DepositorBucketControllerV1Candidate {
     function refund(bytes32 contributionId, uint256 amount) external nonReentrant {
         Credit storage credit = _credits[contributionId];
         if (credit.owner == address(0) || msg.sender != credit.owner || amount == 0) revert Unauthorized(msg.sender);
+        _requireRevisionAvailable(credit);
         _syncExpiredLock(contributionId, credit);
         uint256 available = _available(credit);
         if (amount > available) revert InsufficientAvailableCredit(available, amount);
@@ -282,7 +298,8 @@ contract DepositorBucketControllerV1Candidate {
         BucketAdmissionV2Candidate.ProposalContext calldata context,
         bytes calldata proof,
         bytes calldata publicValues
-    ) external returns (bytes32 proposalDigest) {
+    ) external nonReentrant returns (bytes32 proposalDigest) {
+        if (msg.sender != activationSafe) revert Unauthorized(msg.sender);
         if (proof.length > maximumProofBytes) {
             revert ProofTooLarge(proof.length, maximumProofBytes);
         }
@@ -297,7 +314,9 @@ contract DepositorBucketControllerV1Candidate {
         ) revert InvalidProposal();
 
         bytes32 admissionDigest = admission.verifyAdmission(proof, publicValues, context);
-        proposalDigest = keccak256(abi.encode(PROPOSAL_DOMAIN, AUTHORIZE_LOCK_AND_ACTIVATION, context, admissionDigest));
+        proposalDigest = keccak256(
+            abi.encode(PROPOSAL_DOMAIN, AUTHORIZE_LOCK_AND_ACTIVATION, activationSafe, context, admissionDigest)
+        );
         if (usedProposalDigest[proposalDigest] || usedOperationId[context.operationId]) revert InvalidProposal();
         if (usedProposalNonce[context.proposalNonce]) revert InvalidProposal();
         usedProposalDigest[proposalDigest] = true;
@@ -348,12 +367,14 @@ contract DepositorBucketControllerV1Candidate {
         Credit storage credit = _credits[slice.contributionId];
         _syncExpiredLock(slice.contributionId, credit);
         if (credit.owner == address(0) || credit.owner != msg.sender) revert Unauthorized(msg.sender);
+        if (credit.consumed != 0) revert ContributionAlreadyActivated(slice.contributionId);
         if (credit.revision != slice.expectedContributionRevision) {
             revert StaleContributionRevision(slice.expectedContributionRevision, credit.revision);
         }
         if (credit.nextConsentNonce != slice.consentNonce) {
             revert InvalidConsentNonce(slice.consentNonce, credit.nextConsentNonce);
         }
+        if (credit.nextConsentNonce == type(uint64).max) revert ConsentNonceOverflow();
         if (credit.lockProposal != bytes32(0)) revert ContributionAlreadyLocked(slice.contributionId);
         uint256 available = _available(credit);
         if (slice.amountToLock > available) revert InsufficientAvailableCredit(available, slice.amountToLock);
@@ -377,24 +398,11 @@ contract DepositorBucketControllerV1Candidate {
         );
     }
 
-    /// @notice A depositor with a registered slice may cancel before activation.
-    /// @dev Cancellation only makes each depositor's own locked credit refundable.
+    /// @notice Only the configured activation Safe may cancel before activation.
     function cancelProposal(bytes32 proposalDigest) external {
+        if (msg.sender != activationSafe) revert Unauthorized(msg.sender);
         Proposal storage proposal = _proposals[proposalDigest];
         if (proposal.state != ProposalState.Admitted) revert InvalidProposalState(proposal.state);
-
-        bool registeredDepositor;
-        for (uint16 i; i < proposal.contributionCount; i++) {
-            if (_sliceRegistered(proposalDigest, i)) {
-                bytes32 contributionId = _sliceContribution[proposalDigest][i];
-                if (_credits[contributionId].owner == msg.sender) {
-                    registeredDepositor = true;
-                    break;
-                }
-            }
-        }
-        if (!registeredDepositor) revert Unauthorized(msg.sender);
-
         proposal.state = ProposalState.Cancelled;
         _releaseAdmissionIdentifiers(proposal);
         emit ProposalCancelled(proposalDigest);
@@ -622,6 +630,10 @@ contract DepositorBucketControllerV1Candidate {
     function _assertSolvent() private view {
         uint256 balance = token.balanceOf(address(this));
         if (balance < totalCreditedLiability) revert TokenDeficit(balance, totalCreditedLiability);
+    }
+
+    function _requireRevisionAvailable(Credit storage credit) private view {
+        if (credit.revision == type(uint64).max) revert ConsentRevisionOverflow();
     }
 
     function _transferExact(address recipient, uint256 amount) private {

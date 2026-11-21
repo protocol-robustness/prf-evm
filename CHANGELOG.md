@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- The bucket activation candidate now binds the existing deployment-scoped V2
+  entitlement profile and exercises the canonical settlement behavior, including
+  live proof-mode changes after activation. The unused depositor-pinned settlement
+  candidate was removed; proof-source liveness risk remains.
+
+- Guarded Safe proposal admission against verifier reentry and added a named
+  failure for contribution consent-nonce exhaustion before slice-lock accounting
+  changes. Cancelled or expired proposal digests remain terminal, while their
+  operation IDs and nonces may be reused by a fresh context; off-chain indexes
+  must use the proposal digest to distinguish attempts.
+
+- Restored the unadopted depositor-controller candidate's deployment-bound Safe
+  admission and cancellation authority, included that Safe identity in the
+  proposal domain, and rejected reuse of activated contribution IDs. The
+  candidate constructor/profile changed; revision overflow now fails with a
+  named error before token or accounting effects. Custody release remains
+  disabled.
+
 - The isolated bucket-admission envelope candidate now binds the committed
   minimum proof mode and execution-context root in candidate schema V5. The
   EVM envelope independently recomputes the typed context root, binding the
@@ -18,6 +36,8 @@
   rejection, and reentrancy. The candidate
   pins token, Safe, settlement and admission code hashes. It is not enabled for
   deployment.
+
+- Added a separate local successor-entitlement withdrawal runner for deployments configured with Required proof mode; it verifies and supplies each allocation-claim inclusion proof without changing governance configuration.
 
 - V2 reserve funding now fails closed until its ratification controller is permanently bound; direct application-authority funding remains unavailable before that binding.
 

@@ -15,10 +15,13 @@ infrastructure. Supported branches may change as the project matures.
 Security is taken seriously, but this codebase is explicitly pre-audit. Do
 **not** use any public issue tracker to report security-sensitive problems.
 
-If you have found a vulnerability that you believe should not be disclosed
-publicly, please report it in confidence by emailing the maintainers. Use the
-email address associated with the repository owners; if none is published, open
-a private report through the hosting platform if available.
+If you have found a vulnerability that should not be disclosed publicly, use
+GitHub's private vulnerability reporting for this repository. Open the
+[private advisory report page](https://github.com/protocol-robustness/prf-evm/security/advisories/new)
+and select **Report a vulnerability**. Do not post vulnerability details in a
+public issue or pull request. If private reporting is unavailable, contact the
+maintainers using the address associated with the repository owners; do not
+send sensitive details through a public channel.
 
 Your report should include:
 

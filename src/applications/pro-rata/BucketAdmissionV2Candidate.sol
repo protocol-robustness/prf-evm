@@ -14,7 +14,7 @@ contract BucketAdmissionV2Candidate {
     bytes32 public constant ADMISSION_PROFILE_ID = keccak256("bucket-admission.candidate.v7");
     bytes32 public constant ECONOMIC_PROFILE_ID = keccak256("bucket-economic.candidate.v1");
     bytes32 public constant ALLOCATOR_POLICY_ID = keccak256("portable-pro-rata-allocation.v1");
-    bytes32 public constant ENTITLEMENT_PROFILE_ID = keccak256("deployment-scoped-claim-v2.candidate.v2");
+    bytes32 public constant ENTITLEMENT_PROFILE_ID = keccak256("prf.pro-rata-entitlement.deployment-scoped.v2");
     bytes32 public constant DEPLOYMENT_PROFILE_ID = keccak256("bucket-execution.candidate.v1");
     uint256 public constant PUBLIC_VALUES_LENGTH = 14 * 32;
 

@@ -288,6 +288,54 @@ contract ProductionProRataAllocatorV2WithdrawalTest is Test {
         assertEq(token.balanceOf(BENEFICIARY_A), 0);
     }
 
+    function test_FailedBucketPayoutDoesNotBlockOtherClaimAndIsRetriable() public {
+        token.setFeeOnTransfer(true);
+        vm.expectRevert(ProductionProRataAllocatorV2.TokenDeltaMismatch.selector);
+        allocator.withdraw(
+            OP,
+            _opening(0, "claim-a", BENEFICIARY_A, 4, SALT_A),
+            _one(commitments[1]),
+            false,
+            new bytes32[](0),
+            ProductionProRataAllocatorV2.ProofMode.Requested
+        );
+
+        assertFalse(allocator.consumed(OP, 0));
+        assertEq(allocator.outstandingLiability(OP), 10);
+        assertEq(token.balanceOf(address(allocator)), 10);
+        assertEq(token.balanceOf(BENEFICIARY_A), 0);
+
+        token.setFeeOnTransfer(false);
+        // A separate bucket remains independently claimable while A's payout is failing.
+        allocator.withdraw(
+            OP,
+            _opening(1, "claim-b", BENEFICIARY_B, 6, SALT_B),
+            _one(commitments[0]),
+            false,
+            new bytes32[](0),
+            ProductionProRataAllocatorV2.ProofMode.Requested
+        );
+        assertTrue(allocator.consumed(OP, 1));
+        assertEq(token.balanceOf(BENEFICIARY_B), 6);
+        assertEq(allocator.outstandingLiability(OP), 4);
+
+        allocator.withdraw(
+            OP,
+            _opening(0, "claim-a", BENEFICIARY_A, 4, SALT_A),
+            _one(commitments[1]),
+            false,
+            new bytes32[](0),
+            ProductionProRataAllocatorV2.ProofMode.Requested
+        );
+
+        assertTrue(allocator.consumed(OP, 0));
+        assertEq(token.balanceOf(BENEFICIARY_A), 4);
+        assertEq(token.balanceOf(address(allocator)), 0);
+        assertEq(allocator.claimedAmount(OP), 10);
+        assertEq(allocator.outstandingLiability(OP), 0);
+        assertEq(uint8(allocator.entitlementOperation(OP).state), uint8(IShortfallAllocatorV2.State.Closed));
+    }
+
     function _opening(uint256 index, string memory claim, address beneficiary, uint256 amount, bytes32 salt)
         private
         pure

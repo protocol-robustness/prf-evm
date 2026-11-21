@@ -17,6 +17,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
     address public callbackTarget;
     bytes public callbackData;
     bool public callbackSucceeded;
+    bool public callbackOnTransfer;
     bool public failTransfers;
     bool public noReturnTransferFrom;
 
@@ -31,6 +32,10 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
     function setCallback(address target, bytes calldata data) external {
         callbackTarget = target;
         callbackData = data;
+    }
+
+    function setCallbackOnTransfer(bool value) external {
+        callbackOnTransfer = value;
     }
 
     function setFailTransfers(bool value) external {
@@ -50,6 +55,9 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
     function transfer(address to, uint256 amount) external override returns (bool) {
         if (failTransfers || balanceOf[msg.sender] < amount) return false;
         _move(msg.sender, to, amount);
+        if (callbackOnTransfer && callbackTarget != address(0)) {
+            (callbackSucceeded,) = callbackTarget.call(callbackData);
+        }
         return true;
     }
 
@@ -79,15 +87,17 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
     contract BucketControllerNonceBurner {}
 
     contract BucketControllerSettlementMock is IProRataSettlementV2Candidate {
+        bytes32 public immutable override PROFILE_ID;
         address public immutable override operationAuthority;
         bytes32 public immutable override chainInstanceGenesisRoot;
         mapping(bytes32 operationId => Operation) private _operations;
         mapping(address token => uint256 amount) public override totalCustodiedLiability;
         bool public failActivation;
 
-        constructor(address authority, bytes32 genesisRoot) {
+        constructor(address authority, bytes32 genesisRoot, bytes32 profileId) {
             operationAuthority = authority;
             chainInstanceGenesisRoot = genesisRoot;
+            PROFILE_ID = profileId;
         }
 
         function setFailActivation(bool value) external {
@@ -161,7 +171,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
             }
         }
 
-        contract DepositorBucketControllerV1CandidateTest is Test {
+        contract DepositorBucketControllerV1CandidateTest is Test, ISP1Verifier {
             bytes32 private constant SLICE_LEAF_DOMAIN = keccak256(
                 "prf.depositor-bucket-contribution-slice.candidate.v1"
             );
@@ -197,12 +207,42 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
             DepositorBucketControllerV1Candidate.ContributionSliceV1 private sliceB;
             bytes32 private leafA;
             bytes32 private leafB;
+            bool private reenterDuringVerification;
+            BucketAdmissionV2Candidate.ProposalContext private reentrantContext;
+
+            function verifyProof(bytes32 programVKey, bytes calldata publicValues_, bytes calldata proof)
+                external
+                view
+                override
+            {
+                require(programVKey == VKEY && keccak256(proof) == keccak256(PROOF), "invalid proof");
+                if (!reenterDuringVerification) return;
+
+                (bool ok, bytes memory result) = address(controller)
+                    .staticcall(
+                        abi.encodeWithSelector(
+                            controller.admitProposal.selector, reentrantContext, proof, publicValues_
+                        )
+                    );
+                bytes4 errorSelector;
+                if (result.length >= 4) {
+                    assembly ("memory-safe") {
+                        errorSelector := mload(add(result, 32))
+                    }
+                }
+                require(
+                    !ok && errorSelector == DepositorBucketControllerV1Candidate.ReentrantCall.selector,
+                    "verifier reentry was not blocked"
+                );
+            }
 
             function setUp() external {
                 token = new BucketControllerTokenMock();
                 uint256 settlementNonce = vm.getNonce(address(this));
-                address predictedController = vm.computeCreateAddress(address(this), settlementNonce + 3);
-                settlement = new BucketControllerSettlementMock(predictedController, GENESIS);
+                address predictedController = vm.computeCreateAddress(address(this), settlementNonce + 2);
+                settlement = new BucketControllerSettlementMock(
+                    predictedController, GENESIS, keccak256("prf.pro-rata-entitlement.deployment-scoped.v2")
+                );
 
                 uint64 expiry = uint64(block.timestamp + LOCK_DURATION);
                 sliceA = DepositorBucketControllerV1Candidate.ContributionSliceV1({
@@ -240,19 +280,19 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 context = _context(predictedController, expiry, contributionRoot);
                 BucketAdmissionV2Candidate.PublicValues memory values = _publicValues(context);
                 publicValues = abi.encode(values);
-                BucketAdmissionVerifierMock verifier = new BucketAdmissionVerifierMock(VKEY, keccak256(PROOF));
-                admission =
-                    new BucketAdmissionV2Candidate(
-                    ISP1Verifier(address(verifier)), address(verifier).codehash, VKEY, ELF
+                admission = new BucketAdmissionV2Candidate(
+                    ISP1Verifier(address(this)), address(this).codehash, VKEY, ELF
                 );
                 controller = new DepositorBucketControllerV1Candidate(
                     IERC20ExactCandidate(address(token)),
                     IProRataSettlementV2Candidate(address(settlement)),
                     admission,
+                    address(this),
                     RESERVE_POLICY,
                     CONSENT_POLICY,
                     ACTIVATION_POLICY,
                     address(token).codehash,
+                    address(this).codehash,
                     address(settlement).codehash,
                     address(admission).codehash,
                     LOCK_DURATION,
@@ -304,14 +344,107 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.refund(CONTRIBUTION_A, 1);
             }
 
-            function testAnyoneCanAdmitVerifiedProposalWithoutLockingDepositorCredit() external {
+            function testPartialLockSetCannotActivateOrMoveFunds() external {
+                bytes32[] memory proofA = new bytes32[](1);
+                proofA[0] = leafB;
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(digest, sliceA, proofA);
+
+                uint256 controllerBalanceBefore = token.balanceOf(address(controller));
+                uint256 liabilityBefore = controller.totalCreditedLiability();
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        DepositorBucketControllerV1Candidate.ProposalLocksIncomplete.selector, uint256(1), uint256(2)
+                    )
+                );
+                vm.prank(address(0xCA11));
+                controller.activate(digest);
+
+                DepositorBucketControllerV1Candidate.Proposal memory pending = controller.getProposal(digest);
+                assertEq(uint256(pending.state), uint256(DepositorBucketControllerV1Candidate.ProposalState.Admitted));
+                assertEq(pending.registeredCount, 1);
+                assertEq(pending.registeredAmount, 60);
+                assertEq(controller.totalCreditedLiability(), liabilityBefore);
+                assertEq(token.balanceOf(address(controller)), controllerBalanceBefore);
+                assertEq(token.balanceOf(address(settlement)), 0);
+                assertEq(
+                    uint256(settlement.operation(OPERATION).status), uint256(IProRataSettlementV2Candidate.Status.None)
+                );
+
+                bytes32[] memory proofB = new bytes32[](1);
+                proofB[0] = leafA;
+                vm.prank(OWNER_B);
+                controller.registerContributionSlice(digest, sliceB, proofB);
+                vm.prank(address(0xCA11));
+                controller.activate(digest);
+
+                IProRataSettlementV2Candidate.Operation memory activated = settlement.operation(OPERATION);
+                assertEq(uint256(activated.status), uint256(IProRataSettlementV2Candidate.Status.Activated));
+                assertEq(activated.amount, ACTIVATED_AMOUNT);
+                assertEq(activated.outstandingLiability, ACTIVATED_AMOUNT);
+                assertEq(controller.totalCreditedLiability(), 40);
+                assertEq(token.balanceOf(address(controller)), 40);
+                assertEq(token.balanceOf(address(settlement)), ACTIVATED_AMOUNT);
+            }
+
+            function testConsumedContributionCannotBeDepositedOrLockedAgain() external {
+                _registerBoth();
+                vm.prank(address(0xCA11));
+                controller.activate(digest);
+
+                DepositorBucketControllerV1Candidate.ContributionSliceV1 memory secondSlice = sliceA;
+                secondSlice.amountToLock = 40;
+                secondSlice.consentNonce = 1;
+                bytes32[] memory leaves = new bytes32[](1);
+                leaves[0] = controller.contributionSliceLeaf(secondSlice);
+
+                BucketAdmissionV2Candidate.ProposalContext memory secondContext = context;
+                secondContext.operationId = keccak256("post-activation-operation");
+                secondContext.proposalNonce = 2;
+                secondContext.entitlementCount = 1;
+                secondContext.exactEntitlementSum = 40;
+                secondContext.activatedTotal = 40;
+                secondContext.contributionSlicesRoot = controller.contributionSlicesRoot(leaves, 40);
+                secondContext.contributionCount = 1;
+                secondContext.lockCount = 1;
+                secondContext.lockedTotal = 40;
+
+                bytes32 secondDigest = controller.admitProposal(
+                    secondContext, PROOF, abi.encode(_publicValues(secondContext))
+                );
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        DepositorBucketControllerV1Candidate.ContributionAlreadyActivated.selector, CONTRIBUTION_A
+                    )
+                );
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(secondDigest, secondSlice, new bytes32[](0));
+
+                token.mint(OWNER_A, 5);
+                vm.startPrank(OWNER_A);
+                token.approve(address(controller), 5);
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        DepositorBucketControllerV1Candidate.ContributionAlreadyActivated.selector, CONTRIBUTION_A
+                    )
+                );
+                controller.deposit(CONTRIBUTION_A, 5);
+                vm.stopPrank();
+            }
+
+            function testOnlySafeCanAdmitVerifiedProposalWithoutLockingDepositorCredit() external {
                 uint256 liabilityBefore = controller.totalCreditedLiability();
                 BucketAdmissionV2Candidate.ProposalContext memory permissionlessContext = context;
                 permissionlessContext.operationId = keccak256("permissionless-operation");
                 permissionlessContext.proposalNonce = 2;
                 bytes memory permissionlessValues = abi.encode(_publicValues(permissionlessContext));
 
+                vm.expectRevert(
+                    abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, address(0xBAD))
+                );
                 vm.prank(address(0xBAD));
+                controller.admitProposal(permissionlessContext, PROOF, permissionlessValues);
+
                 bytes32 admittedDigest = controller.admitProposal(permissionlessContext, PROOF, permissionlessValues);
 
                 assertTrue(admittedDigest != digest);
@@ -319,6 +452,43 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(controller.getProposal(admittedDigest).registeredCount, 0);
                 (,, uint256 availableA) = _credit(CONTRIBUTION_A);
                 assertEq(availableA, 100);
+            }
+
+            function testVerifierReentryCannotAdmitASecondProposal() external {
+                BucketAdmissionV2Candidate.ProposalContext memory outerContext = context;
+                outerContext.operationId = keccak256("verifier-reentry-outer-operation");
+                outerContext.proposalNonce = 77;
+                reentrantContext = context;
+                reenterDuringVerification = true;
+
+                bytes32 outerDigest = controller.admitProposal(
+                    outerContext, PROOF, abi.encode(_publicValues(outerContext))
+                );
+
+                assertEq(uint256(controller.getProposal(outerDigest).state), uint256(1));
+                assertTrue(controller.usedOperationId(outerContext.operationId));
+                assertTrue(controller.usedProposalDigest(digest));
+            }
+
+            function testUncommittedDepositorCanWithdrawWhileAnotherSliceIsLocked() external {
+                bytes32[] memory siblings = new bytes32[](1);
+                siblings[0] = leafB;
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(digest, sliceA, siblings);
+
+                vm.prank(OWNER_B);
+                controller.refund(CONTRIBUTION_B, 40);
+
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        DepositorBucketControllerV1Candidate.ProposalLocksIncomplete.selector, uint16(1), uint256(2)
+                    )
+                );
+                controller.activate(digest);
+                assertEq(controller.totalCreditedLiability(), 100);
+                assertEq(token.balanceOf(address(controller)), 100);
+                assertEq(token.balanceOf(OWNER_B), 40);
+                assertEq(controller.getProposal(digest).registeredCount, 1);
             }
 
             function testModifiedContextCannotConsumeOperationIdOrNonce() external {
@@ -344,7 +514,6 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                         intendedValues.proposalContextRoot
                     )
                 );
-                vm.prank(address(0xBAD));
                 controller.admitProposal(frontRunContext, PROOF, authorizedPublicValues);
 
                 assertFalse(controller.usedOperationId(intendedContext.operationId));
@@ -355,27 +524,6 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertTrue(controller.usedOperationId(intendedContext.operationId));
                 assertTrue(controller.usedProposalNonce(intendedContext.proposalNonce));
                 assertEq(uint256(controller.getProposal(intendedDigest).state), uint256(1));
-            }
-
-            function testCopiedValidAdmissionMayReserveIdentifiersUntilExpiry() external {
-                BucketAdmissionV2Candidate.ProposalContext memory copiedContext = context;
-                copiedContext.operationId = keccak256("copied-valid-admission");
-                copiedContext.proposalNonce = 2;
-                bytes memory copiedPublicValues = abi.encode(_publicValues(copiedContext));
-
-                vm.prank(address(0xBAD));
-                bytes32 admittedDigest = controller.admitProposal(copiedContext, PROOF, copiedPublicValues);
-                assertTrue(controller.usedOperationId(copiedContext.operationId));
-                assertTrue(controller.usedProposalNonce(copiedContext.proposalNonce));
-
-                vm.expectRevert(DepositorBucketControllerV1Candidate.InvalidProposal.selector);
-                controller.admitProposal(copiedContext, PROOF, copiedPublicValues);
-                assertEq(uint256(controller.getProposal(admittedDigest).state), uint256(1));
-
-                vm.warp(copiedContext.expiresAt);
-                controller.expireProposal(admittedDigest);
-                assertFalse(controller.usedOperationId(copiedContext.operationId));
-                assertFalse(controller.usedProposalNonce(copiedContext.proposalNonce));
             }
 
             function testDifferentDepositorCannotRegisterContributionSlice() external {
@@ -389,6 +537,40 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(controller.getProposal(digest).registeredCount, 0);
                 (,, uint256 availableA) = _credit(CONTRIBUTION_A);
                 assertEq(availableA, 100);
+            }
+
+            function testContributionSlicesRootV1GoldenVector() external view {
+                DepositorBucketControllerV1Candidate.ContributionSliceV1 memory first =
+                    DepositorBucketControllerV1Candidate.ContributionSliceV1({
+                        contributionId: keccak256("cross-language-slice-a"),
+                        depositor: address(0x1111111111111111111111111111111111111111),
+                        token: address(0x2222222222222222222222222222222222222222),
+                        controller: address(0x3333333333333333333333333333333333333333),
+                        sliceIndex: 0,
+                        amountToLock: 5,
+                        expectedContributionRevision: 1,
+                        consentNonce: 2,
+                        consentExpiry: 123_456
+                    });
+                DepositorBucketControllerV1Candidate.ContributionSliceV1 memory second =
+                    DepositorBucketControllerV1Candidate.ContributionSliceV1({
+                        contributionId: keccak256("cross-language-slice-b"),
+                        depositor: address(0x4444444444444444444444444444444444444444),
+                        token: address(0x2222222222222222222222222222222222222222),
+                        controller: address(0x3333333333333333333333333333333333333333),
+                        sliceIndex: 1,
+                        amountToLock: 7,
+                        expectedContributionRevision: 3,
+                        consentNonce: 4,
+                        consentExpiry: 123_456
+                    });
+                bytes32[] memory leaves = new bytes32[](2);
+                leaves[0] = controller.contributionSliceLeaf(first);
+                leaves[1] = controller.contributionSliceLeaf(second);
+                assertEq(
+                    controller.contributionSlicesRoot(leaves, 12),
+                    0xcb1b21b8bb606b31b0adb93f4b59af17585908d8f17ae4d538ca0c3e24e42c63
+                );
             }
 
             function testFuzzPartialRefundPreservesCreditConservation(uint8 requestedRefund) external {
@@ -436,12 +618,48 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.registerContributionSlice(digest, sliceA, siblings);
             }
 
+            function testRejectsReplayOfStaleConsentNonceAfterCancellation() external {
+                bytes32[] memory siblings = new bytes32[](1);
+                siblings[0] = leafB;
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(digest, sliceA, siblings);
+                controller.cancelProposal(digest);
+
+                bytes32[] memory leaves = new bytes32[](2);
+                leaves[0] = leafA;
+                leaves[1] = leafB;
+                BucketAdmissionV2Candidate.ProposalContext memory replayContext = context;
+                replayContext.operationId = keccak256("stale-consent-nonce-replay");
+                replayContext.proposalNonce = 2;
+                replayContext.contributionSlicesRoot = controller.contributionSlicesRoot(leaves, ACTIVATED_AMOUNT);
+                bytes32 replayDigest = controller.admitProposal(
+                    replayContext, PROOF, abi.encode(_publicValues(replayContext))
+                );
+
+                vm.expectRevert(
+                    abi.encodeWithSelector(DepositorBucketControllerV1Candidate.InvalidConsentNonce.selector, 0, 1)
+                );
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(replayDigest, sliceA, siblings);
+            }
+
+            function testUnauthorizedAccountCannotRefundDepositorCredit() external {
+                vm.expectRevert(
+                    abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, address(0xBAD))
+                );
+                vm.prank(address(0xBAD));
+                controller.refund(CONTRIBUTION_A, 1);
+                assertEq(controller.totalCreditedLiability(), 140);
+                assertEq(token.balanceOf(address(controller)), 140);
+                assertEq(token.balanceOf(address(0xBAD)), 0);
+            }
+
             function testConstructorRejectsStaleCreateAddressAfterNonceDrift() external {
                 BucketControllerTokenMock driftToken = new BucketControllerTokenMock();
                 uint256 settlementNonce = vm.getNonce(address(this));
                 address staleController = vm.computeCreateAddress(address(this), settlementNonce + 1);
                 BucketControllerSettlementMock driftSettlement = new BucketControllerSettlementMock(
-                    staleController, GENESIS
+                    staleController, GENESIS, keccak256("prf.pro-rata-entitlement.deployment-scoped.v2")
                 );
                 new BucketControllerNonceBurner();
 
@@ -450,11 +668,40 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                     IERC20ExactCandidate(address(driftToken)),
                     IProRataSettlementV2Candidate(address(driftSettlement)),
                     admission,
+                    address(this),
                     RESERVE_POLICY,
                     CONSENT_POLICY,
                     ACTIVATION_POLICY,
                     address(driftToken).codehash,
+                    address(this).codehash,
                     address(driftSettlement).codehash,
+                    address(admission).codehash,
+                    LOCK_DURATION,
+                    32,
+                    4_096
+                );
+            }
+
+            function testConstructorRejectsSettlementWithDifferentEntitlementProfile() external {
+                BucketControllerTokenMock wrongToken = new BucketControllerTokenMock();
+                uint256 settlementNonce = vm.getNonce(address(this));
+                address expectedController = vm.computeCreateAddress(address(this), settlementNonce + 1);
+                BucketControllerSettlementMock wrongProfileSettlement = new BucketControllerSettlementMock(
+                    expectedController, GENESIS, keccak256("deliberately-wrong-entitlement-profile")
+                );
+
+                vm.expectRevert(DepositorBucketControllerV1Candidate.InvalidConfiguration.selector);
+                new DepositorBucketControllerV1Candidate(
+                    IERC20ExactCandidate(address(wrongToken)),
+                    IProRataSettlementV2Candidate(address(wrongProfileSettlement)),
+                    admission,
+                    address(this),
+                    RESERVE_POLICY,
+                    CONSENT_POLICY,
+                    ACTIVATION_POLICY,
+                    address(wrongToken).codehash,
+                    address(this).codehash,
+                    address(wrongProfileSettlement).codehash,
                     address(admission).codehash,
                     LOCK_DURATION,
                     32,
@@ -502,6 +749,15 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.expireProposal(frontRunDigest);
                 assertFalse(controller.usedOperationId(frontRunContext.operationId));
                 assertFalse(controller.usedProposalNonce(frontRunContext.proposalNonce));
+                vm.expectRevert(
+                    abi.encodeWithSelector(
+                        DepositorBucketControllerV1Candidate.InvalidProposalState.selector,
+                        DepositorBucketControllerV1Candidate.ProposalState.Expired
+                    )
+                );
+                controller.activate(frontRunDigest);
+                vm.expectRevert(DepositorBucketControllerV1Candidate.InvalidProposal.selector);
+                controller.admitProposal(frontRunContext, PROOF, abi.encode(_publicValues(frontRunContext)));
 
                 BucketAdmissionV2Candidate.ProposalContext memory intendedContext = context;
                 intendedContext.operationId = frontRunContext.operationId;
@@ -547,7 +803,6 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 vm.prank(OWNER_A);
                 controller.registerContributionSlice(secondDigest, secondSlice, new bytes32[](0));
 
-                vm.prank(OWNER_A);
                 controller.cancelProposal(digest);
                 vm.prank(OWNER_A);
                 controller.registerContributionSlice(secondDigest, secondSlice, new bytes32[](0));
@@ -586,6 +841,21 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 );
                 assertEq(settlement.totalCustodiedLiability(address(token)), ACTIVATED_AMOUNT);
                 assertEq(token.allowance(address(controller), address(settlement)), 0);
+            }
+
+            function testReentrantTokenCallbackCannotRepeatDepositorRefund() external {
+                token.setCallback(address(controller), abi.encodeCall(controller.refund, (CONTRIBUTION_A, 100)));
+                token.setCallbackOnTransfer(true);
+
+                vm.prank(OWNER_A);
+                controller.refund(CONTRIBUTION_A, 100);
+
+                assertFalse(token.callbackSucceeded(), "reentrant refund must be rejected");
+                assertEq(token.balanceOf(OWNER_A), 100, "depositor receives exactly one refund");
+                assertEq(token.balanceOf(address(controller)), 40);
+                assertEq(controller.totalCreditedLiability(), 40);
+                (,, uint256 available) = _credit(CONTRIBUTION_A);
+                assertEq(available, 0);
             }
 
             function testNoReturnTokenFundingFailsWithoutConsumingLocks() external {
@@ -641,7 +911,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(token.balanceOf(address(controller)), 0);
             }
 
-            function testOnlyRegisteredDepositorCanCancelAndEachOwnerCanRefund() external {
+            function testOnlyActivationSafeCanCancelAndEachOwnerCanRefund() external {
                 vm.expectRevert(
                     abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, OWNER_A)
                 );
@@ -649,13 +919,12 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.cancelProposal(digest);
 
                 _registerBoth();
-                vm.prank(address(0xBEEF));
                 vm.expectRevert(
                     abi.encodeWithSelector(DepositorBucketControllerV1Candidate.Unauthorized.selector, address(0xBEEF))
                 );
+                vm.prank(address(0xBEEF));
                 controller.cancelProposal(digest);
 
-                vm.prank(OWNER_A);
                 controller.cancelProposal(digest);
                 (,, uint256 availableA) = _credit(CONTRIBUTION_A);
                 (,, uint256 availableB) = _credit(CONTRIBUTION_B);
@@ -693,6 +962,73 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 );
                 vm.prank(OWNER_A);
                 controller.refund(CONTRIBUTION_A, 100);
+            }
+
+            function testRevisionOverflowRejectsDepositAndRefundBeforeAccountingOrTokenChanges() external {
+                bytes32 creditBase = keccak256(abi.encode(CONTRIBUTION_A, uint256(0)));
+                bytes32 revisionSlot = bytes32(uint256(creditBase) + 6);
+                vm.store(address(controller), revisionSlot, bytes32(uint256(type(uint64).max)));
+
+                token.mint(OWNER_A, 5);
+                vm.prank(OWNER_A);
+                token.approve(address(controller), 5);
+                uint256 controllerBalanceBefore = token.balanceOf(address(controller));
+                uint256 ownerBalanceBefore = token.balanceOf(OWNER_A);
+                uint256 liabilityBefore = controller.totalCreditedLiability();
+
+                vm.expectRevert(DepositorBucketControllerV1Candidate.ConsentRevisionOverflow.selector);
+                vm.prank(OWNER_A);
+                controller.deposit(CONTRIBUTION_A, 5);
+
+                vm.expectRevert(DepositorBucketControllerV1Candidate.ConsentRevisionOverflow.selector);
+                vm.prank(OWNER_A);
+                controller.refund(CONTRIBUTION_A, 1);
+
+                (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available) =
+                    controller.contribution(CONTRIBUTION_A);
+                assertEq(credit.revision, type(uint64).max);
+                assertEq(credit.deposited, 100);
+                assertEq(credit.refunded, 0);
+                assertEq(available, 100);
+                assertEq(controller.totalCreditedLiability(), liabilityBefore);
+                assertEq(token.balanceOf(address(controller)), controllerBalanceBefore);
+                assertEq(token.balanceOf(OWNER_A), ownerBalanceBefore);
+            }
+
+            function testConsentNonceOverflowRejectsSliceLockWithoutAccountingChanges() external {
+                uint64 maximumNonce = type(uint64).max;
+                bytes32 creditBase = keccak256(abi.encode(CONTRIBUTION_A, uint256(0)));
+                bytes32 nonceSlot = bytes32(uint256(creditBase) + 6);
+                vm.store(address(controller), nonceSlot, bytes32((uint256(maximumNonce) << 64) | uint256(1)));
+
+                DepositorBucketControllerV1Candidate.ContributionSliceV1 memory maxNonceSlice = sliceA;
+                maxNonceSlice.consentNonce = maximumNonce;
+                bytes32 maxNonceLeaf = controller.contributionSliceLeaf(maxNonceSlice);
+                bytes32[] memory leaves = new bytes32[](2);
+                leaves[0] = maxNonceLeaf;
+                leaves[1] = leafB;
+                BucketAdmissionV2Candidate.ProposalContext memory maxNonceContext = context;
+                maxNonceContext.operationId = keccak256("consent-nonce-overflow-operation");
+                maxNonceContext.proposalNonce = 99;
+                maxNonceContext.contributionSlicesRoot = controller.contributionSlicesRoot(leaves, ACTIVATED_AMOUNT);
+                bytes32 maxNonceDigest =
+                    controller.admitProposal(maxNonceContext, PROOF, abi.encode(_publicValues(maxNonceContext)));
+
+                bytes32[] memory siblings = new bytes32[](1);
+                siblings[0] = leafB;
+                vm.expectRevert(DepositorBucketControllerV1Candidate.ConsentNonceOverflow.selector);
+                vm.prank(OWNER_A);
+                controller.registerContributionSlice(maxNonceDigest, maxNonceSlice, siblings);
+
+                (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available) =
+                    controller.contribution(CONTRIBUTION_A);
+                assertEq(credit.nextConsentNonce, maximumNonce);
+                assertEq(credit.lockProposal, bytes32(0));
+                assertEq(credit.lockedAmount, 0);
+                assertEq(available, 100);
+                assertEq(controller.getProposal(maxNonceDigest).registeredCount, 0);
+                assertEq(controller.totalCreditedLiability(), 140);
+                assertEq(token.balanceOf(address(controller)), 140);
             }
 
             function _registerBoth() private {
@@ -740,7 +1076,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 c.baseUnitScale = 6;
                 c.economicProfileId = keccak256("bucket-economic.candidate.v1");
                 c.allocatorPolicyId = keccak256("portable-pro-rata-allocation.v1");
-                c.entitlementProfileId = keccak256("deployment-scoped-claim-v2.candidate.v2");
+                c.entitlementProfileId = keccak256("prf.pro-rata-entitlement.deployment-scoped.v2");
                 c.admissionProfileId = keccak256("bucket-admission.candidate.v7");
                 c.deploymentProfileId = keccak256("bucket-execution.candidate.v1");
                 c.deploymentId = bytes32(uint256(0x2222));

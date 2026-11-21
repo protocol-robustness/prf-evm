@@ -6,6 +6,29 @@ Solidity implementation of the SEW/PRF genesis, governance-authorisation, config
 
 ## Security and status
 
+PRF's research direction is documented in [the architectural direction for permissionless, user-controlled economic protocols](https://github.com/protocol-robustness/prf-extensions/blob/main/docs/ARCHITECTURAL_DIRECTION.md). It is a direction, not a claim that this candidate already provides those guarantees.
+
+Related project: [PRF pro-rata allocation](https://github.com/protocol-robustness/prf-pro-rata-allocation) owns deterministic allocation arithmetic and portable allocation projections; this repository owns the EVM governance, proof-admission, and application integrations. See its release and assurance notes before relying on allocation outputs.
+
+This package implements PRF/SEW governance and proof-admission boundaries; it is not, by itself, a user-controlled custody product. The shortfall reserve and allocator contracts are separate application components. Their authority-controlled funding and entitlement settlement do not establish who authorized or correctly computed an underlying allocation.
+
+### Status and safety notice
+
+**Experimental, pre-production, and not audited.** No release of this repository is qualified for production or real-value assets. Passing tests and reproduced commitment vectors demonstrate only the tested properties; they are not an audit, deployment qualification, or proof that an allocation is complete, fair, or authorized. Failure or loss of governance, authority, proof availability, or entitlement assumptions can prevent intended operation or make funds inaccessible. See [Security](SECURITY.md) and [release status](docs/RELEASE_STATUS.md).
+
+### Control and custody
+
+| Actor | What the implementation permits | Boundary |
+|---|---|---|
+| SEW governance (Governor + Timelock) | Authorizes configuration transitions and verifier registry changes through the governance adapter | PRF has no parallel administrator; governance does not thereby validate external allocation policy |
+| Reserve/application authority | In allocator integrations, creates and funds operations, and may cancel/refund funded capital before the relevant activation/reliance transition | Authority is fixed or bound by the deployed application; it is not a depositor withdrawal right |
+| Beneficiary | After entitlement activation, submits a valid entitlement opening and receives its committed amount | Withdrawal is permissionless to submit, but the destination and amount are committed; proof-mode checks may block it |
+| Protocol verification | Verifies specified proof and commitment facts | A valid proof or Merkle opening does not prove completeness, fairness, or external authorization of the allocation |
+
+The allocator's implemented refund cutoff is an on-chain state transition: a funded operation can be cancelled by its authority before activation/reliance. A signed activation proposal alone does not disable refunds in the described allocator code. Any reserve-deployer-selected policy that freezes withdrawal upon signing a proposal is a proposed lifecycle, not a property to assume from this implementation. After entitlement activation, the allocator has no ordinary refund or generic recovery path. Tokens transferred directly outside its funding flow may not be recoverable. See [Authority and custody](docs/AUTHORITY_AND_CUSTODY.md) for the application-level detail.
+
+The separate [depositor-bucket lifecycle](docs/depositor-bucket-economic-rights-v1-candidate.md) is the current Solidity research path toward depositor-owned credits and consent-bound commitments. It remains a candidate; its profile lists the implementation and proof qualification gates.
+
 Before considering any real use, read this list:
 
 - **Not audited.** No formal security audit has been performed.
@@ -325,27 +348,25 @@ Not yet implemented and layered on the boundary above rather than folded into ge
 
 ## Release and publication lifecycle
 
-Publishing the repository is a separate decision from publishing a consumable package, and the maturity gates should reflect that.
+The repository is public for research and review. That publication does not
+make the Solidity candidates a released or qualified product. No versioned
+release is currently documented, and this presentation update does not create
+or recommend a release tag.
 
-| Stage                            | Recommendation                                  |
-|----------------------------------|-------------------------------------------------|
-| Public repository                | Soon / now, after the README consistency pass   |
-| v0.x GitHub prerelease            | Now or very soon                                |
-| Package for dependency consumption | After the contract/deployment surface stabilises |
-| Testnet release                   | After full deployed end-to-end conformance        |
-| Stable production release         | After testnet experience + security review/audit  |
+| Stage | Current status |
+|---|---|
+| Public repository | Published for research and independent review |
+| Versioned GitHub release | None documented |
+| Package for dependency consumption | Not qualified; interfaces and deployment surface remain candidates |
+| Testnet release | Blocked on end-to-end deployment and conformance evidence |
+| Production release | Blocked on independent security review and deployment qualification |
 
-**Public repository: now.** Do not wait for testnet to make the repository public if the purpose is review, research, interoperability, or attracting scrutiny. The architecture is already coherent enough to be useful publicly. Before doing so, run a small publication gate:
-
-- Fix README implementation-status contradictions. (Done.)
-- Add `LICENSE`. (Done — Apache-2.0, matching the SPDX header on every source file.)
-- Add `SECURITY.md`. (Done.)
-- Pin Solidity/Foundry/OpenZeppelin/SP1 dependency versions. (Done — see `foundry.toml`/`foundry.lock`.)
-- Ensure documented build/test commands run from a fresh clone. (Verified: `forge build --skip test` and `FOUNDRY_PROFILE=test forge test`.)
-- Clearly mark the package experimental / pre-production. (Done.)
-- Have CI run the documented commands.
-
-A credible public alpha can be tagged `v0.1.0-alpha.1` rather than waiting for an artificially vague notion of "stability".
+The repository has an Apache-2.0 `LICENSE`, a private vulnerability-reporting
+route in `SECURITY.md`, pinned Solidity/Foundry/OpenZeppelin/SP1 dependencies,
+and an experimental / pre-production notice. Focused candidate suites provide
+evidence for their tested properties; the full repository suite also includes
+Gate E tests that require external proof manifests and fixtures. Neither tests
+nor public source alone qualify a release.
 
 **Package registry: slightly later.** Once in a package ecosystem, paths, contract names, constructor signatures, events, and interfaces become compatibility commitments. Hold off until contract names are unlikely to move, constructor shapes are settled, interfaces/events/errors are versioned or stable, the deployment architecture is settled (verifier-registry/admission/configuration binding complete), and dependency versions are pinned and downstream consumption has a reason to exist. It can still be `0.x` — there is no need to pretend production maturity.
 
@@ -372,3 +393,7 @@ canonical protocol genesis
 At that point, make a named testnet release (`v0.2.0-rc.1` or `v0.2.0-testnet.1` is reasonable) carrying: network + chain ID; verified contract addresses; deployment transaction hash(es); `protocolGenesisRoot`; `chainInstanceGenesisRoot`; initial and current configuration roots; verifier-registry root; compiler settings; deployment manifest; the Git commit/release tag used; and the exact reproduction procedure.
 
 **Stable / production** should not be tied to a calendar date. The empirical gates are: public alpha → external review → interfaces settle → testnet → real governance/config/proof lifecycle → adversarial testing → security audit/review → fixes + re-audit where necessary → production candidate. `1.0.0` should mean the V1 public interfaces and semantic commitments are safe to treat without breaking changes **and** the code has received the level of security review appropriate to its intended use. For something involving Governor/Timelock authority and potentially asset-bearing protocols, the stability of the semantic architecture is a separate claim from the stability of the Solidity package.
+
+## License
+
+Licensed under Apache-2.0. See [`LICENSE`](LICENSE).

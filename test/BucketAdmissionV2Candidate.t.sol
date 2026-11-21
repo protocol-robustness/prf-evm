@@ -2,6 +2,7 @@
 pragma solidity ^0.8.33;
 
 import {Test} from "forge-std/Test.sol";
+import {SP1Verifier} from "@sp1-contracts/v6.1.0/SP1VerifierGroth16.sol";
 import {ISP1Verifier} from "../src/verification/interfaces/ISP1Verifier.sol";
 import {BucketAdmissionV2Candidate} from "../src/applications/pro-rata/BucketAdmissionV2Candidate.sol";
 
@@ -155,7 +156,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             abi.encodeWithSelector(
                 BucketAdmissionV2Candidate.PublicValueMismatch.selector,
                 uint8(11),
-                0x50ac7c3985c2c85c916445931c4127f7968cfe21d311aedd37f4f4b8e6df95f1,
+                _executionContextRoot(context),
                 values.executionContextRoot
             )
         );
@@ -206,6 +207,29 @@ contract BucketAdmissionV2CandidateTest is Test {
         new BucketAdmissionV2Candidate(ISP1Verifier(address(verifier)), bytes32(uint256(1)), VKEY, ELF);
     }
 
+    function test_realSp1VerifierRejectsInvalidExitAndVkRoot() external {
+        SP1Verifier verifier = new SP1Verifier();
+        BucketAdmissionV2Candidate adapter =
+            new BucketAdmissionV2Candidate(ISP1Verifier(address(verifier)), address(verifier).codehash, VKEY, ELF);
+        BucketAdmissionV2Candidate.ProposalContext memory context =
+            _context(address(0x4444444444444444444444444444444444444444));
+        bytes memory publicValues = abi.encode(_values());
+        uint256[8] memory invalidProofPoints;
+
+        bytes memory invalidExitCodeProof = abi.encodePacked(
+            bytes4(verifier.VERIFIER_HASH()),
+            abi.encode(uint256(1), uint256(verifier.VK_ROOT()), uint256(0), invalidProofPoints)
+        );
+        vm.expectRevert(SP1Verifier.InvalidExitCode.selector);
+        _verify(adapter, invalidExitCodeProof, publicValues, context);
+
+        bytes memory invalidVkRootProof = abi.encodePacked(
+            bytes4(verifier.VERIFIER_HASH()), abi.encode(uint256(0), uint256(0), uint256(0), invalidProofPoints)
+        );
+        vm.expectRevert(SP1Verifier.InvalidVkRoot.selector);
+        _verify(adapter, invalidVkRootProof, publicValues, context);
+    }
+
     function test_binds_required_proof_mode_into_admission_context() external {
         BucketAdmissionV2Candidate.PublicValues memory values = _values();
         values.minimumProofMode = 1;
@@ -215,7 +239,7 @@ contract BucketAdmissionV2CandidateTest is Test {
         BucketAdmissionV2Candidate.ProposalContext memory context =
             _context(address(0x4444444444444444444444444444444444444444));
         context.minimumProofMode = 1;
-        values.executionContextRoot = 0x50ac7c3985c2c85c916445931c4127f7968cfe21d311aedd37f4f4b8e6df95f1;
+        values.executionContextRoot = _executionContextRoot(context);
         values.proposalContextRoot = _contextRoot(context);
         publicValues = abi.encode(values);
         verifier = _mock(publicValues);
@@ -245,6 +269,12 @@ contract BucketAdmissionV2CandidateTest is Test {
         context.operationId = bytes32(uint256(0x1234));
         vm.expectRevert();
         _verify(adapter, PROOF, publicValues, context);
+    }
+
+    function testProposalContextV6GoldenHash() external pure {
+        BucketAdmissionV2Candidate.ProposalContext memory context =
+            _context(address(0x4444444444444444444444444444444444444444));
+        assertEq(_contextRoot(context), 0xc74e5d5a7650ae129acc81c992514879468a57dd7ca8640cc53fbc0f27b1e2d6);
     }
 
     function _verify(
@@ -280,7 +310,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             allocationClaimRoot: 0xe885b6004ea2758c0cce0c38b4173b0265bb0cae3781ed4e5f42669b7237b228,
             entitlementCount: 2,
             exactTotal: 7,
-            executionContextRoot: 0x2220ce77777e284750e32ce60416eaba391752b8e8df2500cd04b2c21c975073,
+            executionContextRoot: _executionContextRoot(context),
             minimumProofMode: 0,
             proposalContextRoot: _contextRoot(context)
         });
@@ -288,6 +318,35 @@ contract BucketAdmissionV2CandidateTest is Test {
 
     function _contextRoot(BucketAdmissionV2Candidate.ProposalContext memory context) private pure returns (bytes32) {
         return keccak256(abi.encode(keccak256("prf/bucket-admission-proposal-context.candidate.v3"), context));
+    }
+
+    function _executionContextRoot(BucketAdmissionV2Candidate.ProposalContext memory context)
+        private
+        pure
+        returns (bytes32)
+    {
+        return keccak256(
+            abi.encode(
+                keccak256("prf.bucket-execution-context.candidate.v1"),
+                context.economicProfileId,
+                context.allocationId,
+                context.sourceAssetIdHash,
+                uint256(context.baseUnitScale),
+                context.allocatorPolicyId,
+                context.entitlementProfileId,
+                context.deploymentProfileId,
+                context.chainId,
+                context.chainInstanceRoot,
+                context.controller,
+                context.settlement,
+                context.token,
+                context.operationId,
+                context.deploymentId,
+                context.policyProfile,
+                uint256(context.minimumProofMode),
+                context.activatedTotal
+            )
+        );
     }
 
     function _context(address controller)
@@ -307,7 +366,7 @@ contract BucketAdmissionV2CandidateTest is Test {
             baseUnitScale: 6,
             economicProfileId: keccak256("bucket-economic.candidate.v1"),
             allocatorPolicyId: keccak256("portable-pro-rata-allocation.v1"),
-            entitlementProfileId: keccak256("deployment-scoped-claim-v2.candidate.v2"),
+            entitlementProfileId: keccak256("prf.pro-rata-entitlement.deployment-scoped.v2"),
             admissionProfileId: keccak256("bucket-admission.candidate.v7"),
             deploymentProfileId: keccak256("bucket-execution.candidate.v1"),
             deploymentId: 0x2222222222222222222222222222222222222222222222222222222222222222,
