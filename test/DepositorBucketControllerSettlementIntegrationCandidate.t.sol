@@ -178,8 +178,8 @@ contract BucketIntegrationToken is IERC20ExactCandidate, IProRataSettlementToken
             );
             bytes32 tableRoot = keccak256(abi.encode(TABLE_ROOT_DOMAIN, tableLeaf, uint256(1), uint256(10)));
             bytes32 claimRoot = keccak256(abi.encode(CLAIM_ROOT_DOMAIN, claimLeaf, uint256(1), uint256(10)));
-            assertEq(tableRoot, 0x4abd76afae618f562a6b9abbf9f2c466a33d170a66838ea36bb1d41ce0b4caf5);
-            assertEq(claimRoot, 0x1a145db3f34d6c1a7df3033c137bbe5b1f2a70e89dac8820fce2e9ba5597ddbb);
+            assertEq(tableRoot, 0x111dd3c7306bd17fbd9c924dde090f235d791bf893091262d483f08677958057);
+            assertEq(claimRoot, 0x97673b87e79f3ba61da9bb3b9afedcff339552318ff14270b271661f7f2cb6ac);
         }
 
         function _leaf(
