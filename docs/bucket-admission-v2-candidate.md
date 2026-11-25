@@ -71,7 +71,7 @@ encoding, JSON serialization, and hashing only a subset are incompatible.
 The EVM [golden test](../test/BucketAdmissionV2Candidate.t.sol)
 `testProposalContextV6GoldenHash` uses the concrete context in its `_context`
 helper and expects
-`0x121b2e08f5e8c06d3ac2cdf0b0f569e3c6fd9e22f6a478af93ce8aefb468edc2`.
+`0xc74e5d5a7650ae129acc81c992514879468a57dd7ca8640cc53fbc0f27b1e2d6`.
 The EVM test and Rust parity module reproduce this root. The coprocessor guest
 has a V3 branch that parses this context and emits its root as word 13. The
 coprocessor host runner now executes `valid-v3.json` and matches the recorded
