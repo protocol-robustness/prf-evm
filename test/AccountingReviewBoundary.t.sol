@@ -55,7 +55,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
     /// Positive control: the legitimate capital-authorization path succeeds, so
     /// the negative tests below are not passing for lack of a working route.
     function test_PositiveControl_ValidCapitalAuthority() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory proof, bytes memory values) = _realProof();
         Adapter.SourceBoundEntitlementPublicValuesV1 memory pv = adapter.decodePublicValues(values);
         bytes32 before = _boundaryDigest();
@@ -95,7 +95,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
     }
 
     function test_AccountingRatificationCannotAuthorizeCapital() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory allocRecord, bytes32 allocRoot) = _accountingRecord("accounting-ratification.edn", ".accountingRatificationRoot");
         (bytes memory realizedRecord, bytes32 realizedRoot) = _accountingRecord("accounting-ratification-realized.edn", ".realizedAccountingRatificationRoot");
         (, bytes memory values) = _realProof();
@@ -124,7 +124,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
 
     /// Invalid verification payload: exact adapter error with the actual length.
     function test_RejectInvalidVerificationPayload() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory proof, bytes memory values) = _realProof();
         Adapter.SourceBoundEntitlementPublicValuesV1 memory pv = adapter.decodePublicValues(values);
         bytes memory malformed = new bytes(287);
@@ -139,7 +139,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
     /// Admission-gate rejection under otherwise valid prerequisites: a real proof
     /// with a mismatched expected statement root fails at the adapter root check.
     function test_RejectValidProofWithMismatchedStatementRoot() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory proof, bytes memory values) = _realProof();
         bytes32 actual = adapter.decodePublicValues(values).allocationBindingRoot;
         bytes32 wrong = keccak256("not-the-committed-binding-root");
@@ -153,7 +153,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
 
     /// Admission gate rejects an unknown verifier registry entry.
     function test_RejectUnregisteredVerifierId() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory proof, bytes memory values) = _realProof();
         bytes32 actual = adapter.decodePublicValues(values).allocationBindingRoot;
         bytes32 unknownId = keccak256("unknown-verifier");
@@ -168,7 +168,7 @@ contract AccountingReviewBoundaryTest is PartialFillV3ControlledTest {
     /// real proof admitted and assurance prepared, a non-caller cannot fund, but
     /// the bound operator can.
     function test_ExecutionCallerAuthorizationUnderValidPrerequisites() public {
-        require(stage == 2, "requires PARTIAL_FILL_STAGE=2");
+        vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2");
         (bytes memory proof, bytes memory values) = _realProof();
         bytes32 actual = adapter.decodePublicValues(values).allocationBindingRoot;
         bytes32 receipt = admission.admitStatement(verifierId, actual, proof, values);

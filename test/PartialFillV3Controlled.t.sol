@@ -99,7 +99,9 @@ contract PartialFillV3ControlledTest is Test {
 
     function setUp() public {
         vm.chainId(31337);
-        stage = vm.envOr("PARTIAL_FILL_STAGE", uint256(0));
+        // The ordinary test suite exercises the fully configured harness. Set
+        // PARTIAL_FILL_STAGE=0/1 only when exporting the earlier setup stages.
+        stage = vm.envOr("PARTIAL_FILL_STAGE", uint256(2));
         string memory identity = vm.readFile(string.concat(DIR, "identity.json"));
         vkey = vm.parseJsonBytes32(identity, ".vkey");
         elf = vm.parseJsonBytes32(identity, ".elf_sha256");
@@ -198,7 +200,7 @@ contract PartialFillV3ControlledTest is Test {
     }
 
     function test_ExportBootstrap() public {
-        require(stage == 0);
+        vm.skip(stage != 0, "requires PARTIAL_FILL_STAGE=0");
         string memory obj = "bootstrap";
         vm.serializeAddress(obj, "governor", address(this));
         vm.serializeAddress(obj, "token", address(token));
@@ -212,7 +214,7 @@ contract PartialFillV3ControlledTest is Test {
     }
 
     function test_ExportGenesis() public {
-        require(stage == 1);
+        vm.skip(stage != 1, "requires PARTIAL_FILL_STAGE=1");
         string memory obj = "chain";
         vm.serializeAddress(obj, "genesis", address(genesis));
         vm.serializeAddress(obj, "authority", address(authority));
@@ -220,8 +222,8 @@ contract PartialFillV3ControlledTest is Test {
         console2.log("PARTIAL_FILL_JSON", vm.serializeBytes32(obj, "authorityCodeHash", address(authority).codehash));
     }
 
-    function test_ExportWitness() public { require(stage == 2); _exportContext(); }
-    function test_ExportRecoveryWitness() public { require(stage == 2); _changeReserve(); _exportContext(); }
+    function test_ExportWitness() public { vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2"); _exportContext(); }
+    function test_ExportRecoveryWitness() public { vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2"); _changeReserve(); _exportContext(); }
 
     function _exportContext() private {
         Commitments.PreparedOperation memory p = _prepared();

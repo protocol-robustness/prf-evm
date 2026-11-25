@@ -104,6 +104,7 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         bytes32 indexed operationId, bytes32 indexed observationRoot, uint256 amount, uint64 revision
     );
     event ProtectedCapitalReleased(bytes32 indexed policyRoot, bytes32 indexed operationId, address indexed beneficiary, uint256 amount);
+    event ProtectedCapitalExcessRefunded(bytes32 indexed operationId, address indexed beneficiary, uint256 amount);
 
     modifier nonReentrant() {
         if (_entered) revert Reentrant();
@@ -399,16 +400,21 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         if (entitlementAllocator.outstandingLiability(scopedOperationId) != 0) revert OperationNotClosed();
         uint256 reserveBefore = token.balanceOf(address(this));
         uint256 beneficiaryBefore = token.balanceOf(refundBeneficiary);
-        if (reserveBefore != protectedCapital) revert ProtectedBalanceMismatch();
+        // Direct token donations can exceed protectedCapital. Release the
+        // protected amount and any surplus together to the immutable beneficiary
+        // so unsolicited dust cannot permanently block finalization.
+        if (reserveBefore < protectedCapital) revert ProtectedBalanceMismatch();
+        uint256 excess = reserveBefore - protectedCapital;
         ++availabilityRevision;
         finalized = true;
-        if (!token.transfer(refundBeneficiary, protectedCapital)) revert RefundTransferMismatch();
+        if (!token.transfer(refundBeneficiary, reserveBefore)) revert RefundTransferMismatch();
         uint256 reserveAfter = token.balanceOf(address(this));
         uint256 beneficiaryAfter = token.balanceOf(refundBeneficiary);
-        if (reserveBefore - reserveAfter != protectedCapital || beneficiaryAfter - beneficiaryBefore != protectedCapital) {
+        if (reserveBefore - reserveAfter != reserveBefore || beneficiaryAfter - beneficiaryBefore != reserveBefore) {
             revert RefundTransferMismatch();
         }
         emit ProtectedCapitalReleased(policyRoot, scopedOperationId, refundBeneficiary, protectedCapital);
+        if (excess != 0) emit ProtectedCapitalExcessRefunded(scopedOperationId, refundBeneficiary, excess);
     }
 
     function economicState(bytes32 preparedOperationRoot) public view returns (EconomicState memory state) {

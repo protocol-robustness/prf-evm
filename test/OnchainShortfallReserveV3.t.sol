@@ -96,6 +96,16 @@ contract OnchainShortfallReserveV3Test is Test {
         assertFalse(ok);
     }
 
+    function test_DonatedDustDoesNotBlockFinalizationAndReturnsToBeneficiary() public {
+        token.mint(address(reserve), 1);
+        allocator.setClosed(OPERATION, 0);
+        vm.prank(CONTROLLER);
+        reserve.finalizeProtectedCapital();
+        assertEq(token.balanceOf(BENEFICIARY), 11);
+        assertEq(token.balanceOf(address(reserve)), 0);
+        assertTrue(reserve.finalized());
+    }
+
     function test_OnlyBoundControllerCanFinalize() public {
         allocator.setClosed(OPERATION, 0);
         vm.expectRevert(abi.encodeWithSelector(OnchainShortfallReserveV3.OnlyRatificationAuthority.selector, address(this)));

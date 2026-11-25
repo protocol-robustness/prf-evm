@@ -35,6 +35,24 @@ import {
 contract GateEEntitlementDeploymentDerivedRealProofTest is Test {
     uint256 private constant EXPECTED_RESERVE_BALANCE = 10;
 
+    function setUp() public {
+        // This suite attaches to a deployment and proof artifacts supplied by
+        // the Gate E harness. Ordinary CI has no such external fixture.
+        bool hasManifest;
+        bool hasInput;
+        bool hasFixture;
+        try vm.envString("GATE_E_ENTITLEMENT_MANIFEST") returns (string memory value) {
+            hasManifest = bytes(value).length != 0;
+        } catch {}
+        try vm.envString("GATE_E_ENTITLEMENT_INPUT") returns (string memory value) {
+            hasInput = bytes(value).length != 0;
+        } catch {}
+        try vm.envString("GATE_E_ENTITLEMENT_FIXTURE") returns (string memory value) {
+            hasFixture = bytes(value).length != 0;
+        } catch {}
+        vm.skip(!(hasManifest && hasInput && hasFixture), "requires Gate E entitlement manifest, input, and fixture");
+    }
+
     function test_DeploymentWitnessReconstructsProvedLogicalTable() public {
         string memory witness = vm.readFile(vm.envString("GATE_E_ENTITLEMENT_INPUT"));
         string memory fixture = vm.readFile(vm.envString("GATE_E_ENTITLEMENT_FIXTURE"));
