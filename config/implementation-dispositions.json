@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "deploymentInventory": {
+    "repositoryEvidence": "broadcast records are limited to local chain 31337",
+    "knownLocalFixture": {
+      "script": "LocalShortfallSnapshot.s.sol",
+      "chainId": 31337,
+      "tokenContract": "LocalSnapshotToken",
+      "tokenAddress": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+      "reserveContract": "OnchainShortfallReserveV1",
+      "reserveAddress": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+      "recordedState": "100 synthetic raw units deposited; 20 reserved for another obligation; 70 shortfall capacity locked; 10 protected; no allocator funding transaction recorded"
+    },
+    "externalNetworkStatus": "unverified",
+    "externalBalancesAndObligations": "unknown"
+  },
+  "implementations": [
+    {
+      "contractName": "OnchainShortfallReserveV1",
+      "sourcePath": "src/applications/shortfall/OnchainShortfallReserveV1.sol",
+      "status": "retired",
+      "deployable": false,
+      "deploymentScope": "none",
+      "reason": "funding-to-activation lifecycle defect: fundOperation sets the reserve operation to Funded and clears activeShortfallOperationId, while activateAllocatorOperation requires Active state and the matching active ID; reserve cancellation and expiry also require Active, and no post-funding refund route exists"
+    },
+    {
+      "contractName": "SourceBoundProRataControllerV1",
+      "sourcePath": "src/applications/shortfall/SourceBoundProRataControllerV1.sol",
+      "status": "retired",
+      "deployable": false,
+      "deploymentScope": "none",
+      "reason": "belongs to the retired V1 shortfall reserve composition"
+    },
+    {
+      "contractName": "ProductionProRataAllocatorV1",
+      "sourcePath": "src/applications/pro-rata/ProductionProRataAllocatorV1.sol",
+      "status": "experimental",
+      "deployable": true,
+      "deploymentScope": "standalone-pro-rata-only",
+      "reason": "independently retains proof-bound activation, Merkle claims, exact payout accounting, and pre-activation cancellation; experimental status remains as documented, and it must not be composed with the retired V1 shortfall reserve"
+    }
+  ]
+}

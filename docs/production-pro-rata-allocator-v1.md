@@ -1,4 +1,8 @@
-# Production Pro-Rata Allocator V1
+# Pro-Rata Allocator V1 (Experimental, Standalone)
+
+This allocator remains an experimental standalone artifact. It is not the
+retired V1 Shortfall reserve composition; do not deploy it with
+`OnchainShortfallReserveV1` or `SourceBoundProRataControllerV1`.
 
 `ProductionProRataAllocatorV1` is a deliberately narrow ERC-20 custody application for the frozen `realized-allocation-execution.v1` SP1 projection. It does not change generic admission or receipt formats, independently reimplement pro-rata arithmetic, or treat admission as application authority.
 

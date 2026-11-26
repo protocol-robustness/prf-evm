@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "packageName": "@protocol-robustness/prf-evm-deployables",
-  "bundleVersion": "0.4.2",
+  "bundleVersion": "0.4.3",
   "buildArtifactSource": "forge",
   "buildProfile": "default",
   "entries": [
@@ -29,14 +29,6 @@
       "category": "application",
       "origin": "prf",
       "notes": "Local-only synthetic ERC-20 fixture; never a production registry root."
-    },
-    {
-      "artifactName": "OnchainShortfallReserveV1",
-      "contractName": "OnchainShortfallReserveV1",
-      "sourcePath": "src/applications/shortfall/OnchainShortfallReserveV1.sol",
-      "scopeHint": "prf",
-      "category": "application",
-      "notes": "On-chain shortfall reserve application."
     },
     {
       "artifactName": "OnchainShortfallReserveV2",
@@ -188,7 +180,7 @@
       "sourcePath": "src/applications/pro-rata/ProductionProRataAllocatorV1.sol",
       "scopeHint": "prf",
       "category": "application",
-      "notes": "Production pro-rata allocator application."
+      "notes": "Experimental standalone pro-rata allocator; not the retired V1 Shortfall reserve composition."
     },
     {
       "artifactName": "ProductionProRataAllocatorV2",
@@ -259,14 +251,6 @@
       "scopeHint": "prf",
       "category": "application",
       "notes": "V2 source-assurance admission and one-shot controller handoff."
-    },
-    {
-      "artifactName": "SourceBoundProRataControllerV1",
-      "contractName": "SourceBoundProRataControllerV1",
-      "sourcePath": "src/applications/shortfall/SourceBoundProRataControllerV1.sol",
-      "scopeHint": "prf",
-      "category": "application",
-      "notes": "Source-bound pro-rata controller application."
     },
     {
       "artifactName": "SourceBoundProRataControllerV2",

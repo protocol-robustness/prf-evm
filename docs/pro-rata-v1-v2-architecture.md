@@ -2,9 +2,21 @@
 
 Status: architecture record for Deployment Ledger integration.
 
-This document defines the canonical separation between the completed V1
-production allocator path and the separate V2 optimistic Shortfall reserve
-ratification path. V2 does not replace, upgrade, or wrap V1.
+This document describes the standalone V1 allocator and the V2 optimistic
+Shortfall reserve ratification path. The V1 Shortfall reserve/controller
+composition has been retired from supported deployables because its funding
+transition made reserve state incompatible with activation. Its source and
+tests remain for historical reference; they are not a supported deployment
+path.
+
+The defect is confirmed in `OnchainShortfallReserveV1`: `fundOperation`
+changes the reserve operation from `Active` to `Funded` and clears
+`activeShortfallOperationId`; `activateAllocatorOperation` requires both
+`Active` and the matching active ID. The reserve's cancellation and expiry
+transitions also accept only `Active`, while the allocator permits cancellation
+only from its configured operation authority (the reserve). There is no
+post-funding refund route through this composition, so successful funding can
+leave capital inaccessible before activation.
 
 ## Normative assurance layers
 
@@ -32,9 +44,9 @@ endpoint, not an implementation of pro-rata arithmetic or claims.
 
 ## Executive distinction
 
-### V1: production allocation custody and claims
+### V1: experimental standalone allocation custody and claims
 
-V1 is the complete production pro-rata allocation lifecycle:
+V1 implements a standalone pro-rata allocation lifecycle:
 
 ```text
 create
@@ -50,7 +62,41 @@ the realized-execution statement and its fixed 384-byte execution public-values
 format. Its operation is executable allocation custody, not Shortfall reserve
 ratification.
 
-The V1 path is independently deployable and usable without any V2 component.
+`ProductionProRataAllocatorV1` remains available as a standalone allocator
+artifact. The `OnchainShortfallReserveV1` integration and
+`SourceBoundProRataControllerV1` are retired and excluded from deployable
+exports. Do not compose them for new deployments.
+
+The allocator is assessed independently and is not retired. It checks the
+admitted execution receipt and projection, verifies each claim's Merkle
+membership and one-time consumption, enforces aggregate claimed amount/count
+at close, and checks exact ERC-20 transfer deltas. Whole-set properties such as
+unique identities and correct beneficiary mapping remain proof-program
+qualification requirements. The allocator's existing documentation labels
+the implementation experimental; its retained deployable artifact is for
+standalone pro-rata use only.
+
+The repository contains a local chain 31337 trace for the retired composition:
+`LocalSnapshotToken` at `0x5fbdb2315678afecb367f032d93f642f64180aa3` and
+`OnchainShortfallReserveV1` at `0xe7f1725e7734ce288f8367e1bb143e90bb3f0512`.
+The scripted fixture deposits 100 synthetic raw units, holds 20 for another
+obligation, locks 70 as shortfall capacity, and protects 10; it records no
+allocator funding transaction. This is local fixture evidence, not a public
+network deployment. The repository has no production deployment inventory or
+live chain-state evidence, so external instances, balances, and outstanding
+obligations remain unverified. A deployment operator must reconcile external
+chain records before treating retirement as complete for existing instances.
+
+The canonical support disposition is machine-checked against the deployable
+allowlist:
+
+<!-- implementation-disposition:start -->
+| Implementation | Status | Deployable | Scope |
+|---|---|---:|---|
+| OnchainShortfallReserveV1 | retired | no | none |
+| ProductionProRataAllocatorV1 | experimental | yes | standalone-pro-rata-only |
+| SourceBoundProRataControllerV1 | retired | no | none |
+<!-- implementation-disposition:end -->
 
 ### V2: optimistic Shortfall reserve ratification
 
@@ -164,8 +210,9 @@ the child identities or imply that activating V2 changes V1 behavior.
 
 ### V1 identity
 
-The V1 logical identity is the production realized-allocation execution
-application/profile. Its identity is determined by the complete binding of:
+The standalone V1 allocator's logical identity is the experimental
+realized-allocation execution application/profile. Its identity is determined
+by the complete binding of:
 
 - V1 allocator contract family: `ProductionProRataAllocatorV1`;
 - V1 operation identity;
@@ -177,9 +224,9 @@ application/profile. Its identity is determined by the complete binding of:
 - admission receipt and public-values digest;
 - claim root/allocation projection when activation occurs.
 
-V1 custody authority is the allocator's operation authority. V1 reserve
-integration, where present, is the V1 `OnchainShortfallReserveV1` lifecycle and
-its lock-first snapshot/deadline semantics. V1 does not use
+V1 custody authority is the allocator's operation authority. The retired V1
+reserve integration used `OnchainShortfallReserveV1` and its lock-first
+snapshot/deadline semantics. V1 does not use
 `reserveStateCommitment` or V2 `availabilityRevision` as its proof identity.
 
 ### V2 identity
@@ -236,9 +283,9 @@ accepted by V1 execution infrastructure.
 
 The following profiles are canonical:
 
-1. **V1 production profile**
+1. **Standalone V1 allocator profile**
    - V1 allocator and its required admission/execution verifier artifacts;
-   - optional V1 reserve integration;
+   - no V1 Shortfall reserve or controller integration;
    - no V2 components required.
 
 2. **V2 optimistic Shortfall profile**
@@ -276,7 +323,7 @@ The Deployment Ledger should bind explicit application roles to separately
 identified contract candidates, for example:
 
 - `pro-rata-allocator-v1` — custody, activation, and claims;
-- `shortfall-reserve-v1` — lock-first reserve accounting, if deployed;
+- `retired-shortfall-reserve-v1` — historical lock-first accounting only; not a supported deployment role;
 - `source-bound-assurance-v2` — V2 source proof admission/consumption;
 - `shortfall-ratification-controller-v2` — V2 orchestration;
 - `shortfall-reserve-v2` — V2 economic-state ratification and custody boundary;
@@ -303,6 +350,39 @@ No generic admission change is required to represent both paths. V1 and V2 are
 distinguished by their registered verifier/program/schema identities and by the
 application binding that consumes the receipt.
 
+## Settlement implementation overlap
+
+`ProductionProRataAllocatorV2` is still a Shortfall-shaped custody contract:
+it implements the legacy `IShortfallAllocatorV2` funding route and the
+successor entitlement route in parallel. Both routes duplicate operation
+creation, exact-token funding, funding-source tracking, and pre-activation
+refund handling. The entitlement route additionally owns table/claim roots,
+consumption bits, withdrawal proof-mode checks, liability accounting, and
+closure.
+
+The newer `ProRataEntitlementSettlementV2` fixture used by
+`DepositorBucketControllerV1Candidate` repeats much of the entitlement
+settlement boundary in a domain-neutral form: operation setup, funding,
+activation, entitlement withdrawal, per-token custody liability, and close.
+The bucket controller separately implements depositor credit ownership,
+consent, temporary locks, refunds, and proposal admission. These are useful
+application-specific responsibilities and should remain outside settlement.
+
+The candidate settlement is not yet an adopted or deployment-qualified
+replacement. It uses a different operation/profile interface from
+`ProductionProRataAllocatorV2`, and the bucket profile still has open proof
+linkage and live proof-mode liveness qualification. Do not merge or substitute
+the implementations until those semantics are adopted and qualified.
+
+Recommended consolidation: freeze the existing Shortfall V2 ABI for any
+already-deployed consumers, then make one domain-neutral settlement engine the
+owner of operation liabilities, entitlement consumption, exact withdrawals,
+and close. Shortfall should supply the approved funding source and ratification
+adapter; depositor buckets should supply owner-consented funding and proposal
+activation. Keep their reserve, consent, and assurance policies in those
+applications. The same settlement engine can then serve both without retaining
+parallel entitlement accounting implementations.
+
 V2's `AuthoritativeReserveObservationV2` is application evidence, not a generic
 registry-observation lifecycle replacement. It records ratification-time
 provenance for `P` and `C`; it does not alter the generic admission receipt.
@@ -311,18 +391,20 @@ provenance for `P` and `C`; it does not alter the generic admission receipt.
 
 | Logical/deployment identity | Contracts included | PRF identity/root(s) | Deployment profile | Registry role(s) | Relationship |
 | --- | --- | --- | --- | --- | --- |
-| `pro-rata-v1` | `ProductionProRataAllocatorV1`, optional `OnchainShortfallReserveV1` | realized-execution V1 verifier/program/schema; V1 operation/configuration roots; claim/allocation roots | V1 production | V1 allocator custody/claims; optional V1 reserve | independent completed V1 family |
+| `pro-rata-v1-standalone` | `ProductionProRataAllocatorV1` | realized-execution V1 verifier/program/schema; V1 operation/configuration roots; claim/allocation roots | standalone allocator | V1 allocator custody/claims | standalone allocator only; retired V1 Shortfall composition excluded |
 | `shortfall-v2` | `SourceBoundProRataControllerV2`, `SourceBoundProRataAssuranceV2`, `SourceBoundProRataRatificationControllerV2`, `OnchainShortfallReserveV2`, `ProductionProRataAllocatorV2` | `preparedOperationRoot`; `reserveStateCommitment`; V2 source verifier/VKey/ELF/schema; configuration/epoch; observation root after ratification | V2 optimistic Shortfall | V2 source assurance; V2 ratification controller; V2 reserve; V2 allocator custody | independent parallel V2 family |
 | `pro-rata-shortfall-composition.v1` | named primitive descriptor, proof implementation descriptor, and one named Shortfall application candidate | explicit allocation binding/result root -> proof/admission identity -> application roots | semantic composition | explicit primitive/proof/application join roles | composition, not inheritance or supersession |
 | `pro-rata-shortfall-bundle.v1` | separately identified V1 and/or V2 candidates | child identity sets only; no synthetic replacement root | co-deployment bundle | union of separately named child roles | packaging only, not semantic composition |
 
 ## Non-supersession rule
 
-V2 does not supersede V1. V1 remains a deployable fallback and an independent
-production path. V2 activation must not mutate V1 operation state, verifier
-identity, reserve snapshots, allocator claims, or configuration semantics.
+V2 does not supersede the standalone V1 allocator. The V1 Shortfall reserve
+composition is retired and is not a deployable fallback. V2 activation must
+not mutate V1 operation state, verifier identity, allocator claims, or
+configuration semantics.
 
-The Deployment Ledger should therefore expose V1 and V2 as separate candidates.
+The Deployment Ledger may expose the standalone V1 allocator and V2 Shortfall
+as separate candidates.
 If it records a semantic composition, it must expose the exact
 primitive -> proof -> application join; if it records a bundle, it must say only
 that the child candidates are co-deployed. No Deployment Ledger changes should

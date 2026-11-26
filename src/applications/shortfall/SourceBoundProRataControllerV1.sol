@@ -7,9 +7,9 @@ import {PrfRealizedExecutionVerifierAdapter} from "../../verification/adapters/P
 import {OnchainShortfallReserveV1} from "./OnchainShortfallReserveV1.sol";
 import {ProductionProRataAllocatorV1} from "../pro-rata/ProductionProRataAllocatorV1.sol";
 
-/// @notice Non-custodial application reliance consumer for source-bound Shortfall proofs.
-/// @dev The controller is the reserve applicationAuthority. It owns no funds and
-///      performs no allocation arithmetic.
+/// @notice RETIRED: historical non-custodial controller for the broken V1 Shortfall reserve composition.
+/// @dev Not supported for operational deployment; retained for reproducibility and tests.
+///      It was the reserve applicationAuthority and owned no funds or allocation arithmetic.
 contract SourceBoundProRataControllerV1 {
     enum State { None, ReserveLocked, SourceAssured, AllocatorConfigured, ExecutionActivated, Cancelled, Expired }
 

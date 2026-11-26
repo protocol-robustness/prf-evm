@@ -13,6 +13,7 @@ import type {
 } from './types';
 import { readForgeArtifact } from './forge-artifact';
 import { loadAllowlist } from './allowlist';
+import { validateImplementationDispositions } from './dispositions';
 
 export const SOURCE_REPOSITORY = 'protocol-robustness/prf-evm';
 export const DEFAULT_OUT_DIR = path.resolve(process.cwd(), 'out');
@@ -21,6 +22,7 @@ export const DEFAULT_EXPORT_DIR = path.resolve(process.cwd(), 'deployables');
 export interface ExportOptions {
   allowlist?: Allowlist;
   allowlistPath?: string;
+  dispositionPath?: string;
   outDir?: string;
   exportDir?: string;
   sourceCommit?: ReturnType<typeof resolveSourceCommit>;
@@ -36,6 +38,8 @@ export function exportDeployables(opts: ExportOptions = {}): ExportResult {
   const outDir = opts.outDir ?? DEFAULT_OUT_DIR;
   const exportDir = opts.exportDir ?? DEFAULT_EXPORT_DIR;
   const sourceCommit = opts.sourceCommit ?? resolveSourceCommit();
+
+  validateImplementationDispositions(allowlist, opts.dispositionPath);
 
   if (allowlist.buildArtifactSource !== 'forge') {
     throw new ConfigError(

@@ -14,6 +14,8 @@ import { loadAllowlist } from './_lib/deployables/allowlist';
 import { ConfigError } from './_lib/deployables/errors';
 import { normalizeForgeSourcePath } from './_lib/deployables/forge-artifact';
 import { sha256HexOfBuffer } from './_lib/hash';
+import { validateImplementationDispositions } from './_lib/deployables/dispositions';
+import { assertOnlyCurrentBundle } from './_lib/deployables/archive';
 
 const OUT_DIR = path.resolve(process.cwd(), 'out');
 const ALLOWLIST = loadAllowlist();
@@ -115,6 +117,53 @@ function main(): void {
     if (!m.build.compiler.version || m.build.compiler.version === 'unknown') {
       throw new Error('compiler provenance absent');
     }
+  });
+
+  test('retired V1 Shortfall implementations cannot re-enter the deployable allow-list', () => {
+    const withRetired = {
+      ...ALLOWLIST,
+      entries: [...ALLOWLIST.entries, {
+        artifactName: 'OnchainShortfallReserveV1',
+        contractName: 'OnchainShortfallReserveV1',
+        sourcePath: 'src/applications/shortfall/OnchainShortfallReserveV1.sol',
+        scopeHint: 'prf' as const,
+        category: 'application' as const,
+      }],
+    };
+    expectThrows(() => validateImplementationDispositions(withRetired), 'RETIRED_IMPLEMENTATION_ALLOWLISTED');
+  });
+
+  test('V1 allocator remains an experimental standalone deployable', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'config/implementation-dispositions.json'), 'utf8')) as {
+      implementations: Array<{ contractName: string; status: string; deployable: boolean; deploymentScope: string }>;
+    };
+    const allocator = manifest.implementations.find((item) => item.contractName === 'ProductionProRataAllocatorV1');
+    if (!allocator || allocator.status !== 'experimental' || !allocator.deployable || allocator.deploymentScope !== 'standalone-pro-rata-only') {
+      throw new Error('ProductionProRataAllocatorV1 must remain experimental and standalone-deployable');
+    }
+  });
+
+  test('support documentation must match machine-readable implementation dispositions', () => {
+    const dir = tmpdir();
+    const doc = path.join(dir, 'support.md');
+    fs.writeFileSync(doc, fs.readFileSync(path.join(process.cwd(), 'docs/pro-rata-v1-v2-architecture.md'), 'utf8').replace('OnchainShortfallReserveV1 | retired', 'OnchainShortfallReserveV1 | supported'));
+    expectThrows(() => validateImplementationDispositions(ALLOWLIST, undefined, doc), 'DISPOSITION_DOC_MISMATCH');
+  });
+
+  test('documented deployable inventory cannot diverge from the allow-list', () => {
+    const dir = tmpdir();
+    const doc = path.join(dir, 'inventory.md');
+    fs.writeFileSync(doc, fs.readFileSync(path.join(process.cwd(), 'docs/deployables-export.md'), 'utf8').replace('| OnchainShortfallReserveV2 |', '| OnchainShortfallReserveV1 |'));
+    expectThrows(() => validateImplementationDispositions(ALLOWLIST, undefined, undefined, doc), 'DEPLOYABLE_DOC_INVENTORY_MISMATCH');
+  });
+
+  test('distribution directory rejects stale bundle archives', () => {
+    const dir = tmpdir();
+    fs.writeFileSync(path.join(dir, 'current.tgz'), 'current');
+    fs.writeFileSync(path.join(dir, 'retired.tgz'), 'old');
+    expectThrows(() => assertOnlyCurrentBundle(dir, 'current.tgz'), 'STALE_BUNDLE_ARCHIVE_PRESENT');
+    fs.rmSync(path.join(dir, 'retired.tgz'));
+    assertOnlyCurrentBundle(dir, 'current.tgz');
   });
 
   test('every allow-listed artifact has non-empty bytecode', () => {

@@ -40,17 +40,21 @@ architectural metadata only.
 |---|---|---|
 | PrfChainInstanceGenesis | core | immutable chain-instance genesis root |
 | PrfConfigurationSnapshot | core | configuration snapshot |
+| PrfEcdsaAuthorityTransitionValidator | core | local-policy-v3 EIP-191 attestation authentication |
 | PrfEvidenceAnchor | core | evidence anchor |
+| PrfLocalAuthorityAdapter | core | synthetic local bootstrap authority only |
 | PrfStatementAdmission | core | generic admission gateway |
 | PrfVerifierRegistry | core | verifier-registry snapshots |
 | GovGovernor | governance | PRF governor |
-| ProductionProRataAllocatorV1 | application | pro-rata allocator |
+| ProductionProRataAllocatorV1 | application | experimental standalone allocator; not the retired V1 Shortfall composition |
 | ProductionProRataAllocatorV2 | application | source-bound custody and successor entitlement lifecycle |
-| OnchainShortfallReserveV1 | application | shortfall reserve |
+| LocalSnapshotToken | application | synthetic local-only ERC-20 fixture |
 | OnchainShortfallReserveV2 | application | source-bound Shortfall reserve ratification and custody |
-| SourceBoundProRataControllerV1 | application | source-bound pro-rata controller |
 | SourceBoundProRataEntitlementAssuranceV1 | application | successor entitlement assurance and ratification handoff |
 | SourceBoundProRataEntitlementRatificationControllerV1 | application | successor atomic ratification and funding |
+| SourceBoundProRataAssuranceV2 | application | V2 source-assurance admission and one-shot controller handoff |
+| SourceBoundProRataControllerV2 | application | V2 prepared-operation controller |
+| SourceBoundProRataRatificationControllerV2 | application | V2 atomic source-assurance to reserve ratification controller |
 | PublicPackedEntitlementRepresentationV1 | application | reference logical entitlement table |
 | CommittedImmutableEntitlementRepresentationV1 | application | immutable bytecode-backed production candidate for the same logical entitlement table |
 | PrfAssuredOperationConsumer | consumer | assured-operation consumer |
@@ -59,6 +63,8 @@ architectural metadata only.
 | PrfSourceBoundStatementVerifierAdapter | verifier | SP1 adapter (source-bound) |
 | PrfSourceBoundStatementVerifierAdapterV2 | verifier | frozen 192-byte source-bound V2 profile |
 | PrfSourceBoundEntitlementVerifierAdapterV1 | verifier | additive 288-byte source-bound entitlement profile |
+| SP1VerifierGroth16 | verifier | official SP1 Groth16 verifier implementation |
+| SP1MockVerifier | verifier | local-only mock verifier |
 | SewConfigurationExecutor | integration | PRF-side config executor (SEW integration) |
 | SewGovernanceAuthorityAdapter | integration | PRF-side authority adapter (SEW integration) |
 
@@ -67,6 +73,15 @@ architectural metadata only.
 test mocks (`test/mocks/MockSP1Verifier.sol`), and any dependency-only artifacts
 from `lib/`. No PRF libraries require external linking in the current source
 (all bytecode is self-contained; `linkReferences` are recorded if ever present).
+
+`OnchainShortfallReserveV1` and `SourceBoundProRataControllerV1` are retired
+and omitted from the allow-list. The retained `LocalShortfallSnapshot` script
+fails closed; its original deployment source and the old 0.1.0 and 0.2.0
+tarballs are preserved under `evidence/retired-v1-shortfall/` as historical
+reproducibility material and are not operational deployment inputs.
+`config/implementation-dispositions.json` is authoritative for these
+implementation support states and is checked during export and packaging.
+Bundle 0.4.3 is the current disposition-validated bundle.
 
 ## Manifest schema
 

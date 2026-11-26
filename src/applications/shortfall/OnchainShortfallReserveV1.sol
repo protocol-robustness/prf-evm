@@ -4,9 +4,10 @@ pragma solidity ^0.8.33;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ProductionProRataAllocatorV1} from "../pro-rata/ProductionProRataAllocatorV1.sol";
 
-/// @notice A non-upgradeable, single-token source of authoritative Shortfall
-///         availability. It records actual custody and explicit reservations;
-///         it does not implement allocation or claims.
+/// @notice RETIRED: historical V1 Shortfall reserve implementation.
+/// @dev Not supported for operational deployment. Its funded-to-activation
+///      lifecycle is broken; see config/implementation-dispositions.json.
+///      Retained only for reproducibility and regression tests.
 contract OnchainShortfallReserveV1 {
     bytes32 public constant SNAPSHOT_DOMAIN =
         keccak256("prf.onchain-shortfall-reserve.snapshot.v1");

@@ -135,6 +135,21 @@ contract OnchainShortfallReserveV1Test is Test {
         assertEq(allocator.operation(OP).funder, address(reserve));
     }
 
+    function test_FundedReserveOperationCannotReachActivation() public {
+        _deposit(100);
+        vm.prank(authority); reserve.lockAvailableFor(OP);
+        vm.prank(authority); reserve.createAllocatorOperation(OP, STATEMENT, CONFIG, 7, address(0xBEEF));
+
+        reserve.fundOperation(OP);
+
+        vm.prank(authority);
+        vm.expectRevert(OnchainShortfallReserveV1.InvalidOperation.selector);
+        reserve.activateAllocatorOperation(OP, bytes32(0), "");
+        assertEq(reserve.activeShortfallOperationId(), bytes32(0));
+        assertEq(uint8(_shortfallState(OP)), uint8(OnchainShortfallReserveV1.ShortfallOperationState.Funded));
+        assertEq(uint256(allocator.operation(OP).state), uint256(ProductionProRataAllocatorV1.State.Funded));
+    }
+
     function test_PermissionlessExpiryReleasesReservation() public {
             _deposit(100);
             vm.prank(authority);

@@ -5,6 +5,7 @@ import { sha256Hex, sha256HexOfBuffer, bytecodeHash, normalizeBytecode, isByteco
 import { canonicalJson } from '../canonical-json';
 import type { Manifest, ManifestArtifactRecord, ExportedArtifactFile, Allowlist } from './types';
 import { loadAllowlist } from './allowlist';
+import { validateImplementationDispositions } from './dispositions';
 
 export interface ValidationIssue {
   code: string;
@@ -19,6 +20,7 @@ export function validateDeployables(opts: {
 }): ValidationIssue[] {
   const exportDir = opts.exportDir;
   const allowlist = opts.allowlist ?? loadAllowlist(opts.allowlistPath);
+  validateImplementationDispositions(allowlist);
 
   const manifest = readManifest(exportDir);
   const issues: ValidationIssue[] = [];

@@ -11,11 +11,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { DEFAULT_EXPORT_DIR } from './_lib/deployables/export';
-import { readManifest } from './_lib/deployables/validate';
+import { readManifest, validateDeployables } from './_lib/deployables/validate';
+import { assertOnlyCurrentBundle } from './_lib/deployables/archive';
 
 function main(): void {
   const explicit = process.argv[2];
   const exportDir = explicit && !explicit.startsWith('-') ? path.resolve(explicit) : DEFAULT_EXPORT_DIR;
+  // Revalidate against the current allow-list and implementation dispositions
+  // so an older bundle cannot reintroduce a retired contract at packaging time.
+  validateDeployables({ exportDir });
   const manifest = readManifest(exportDir);
 
   const name = manifest.packageName.replace(/^@/, '').replace(/\//g, '-');
@@ -23,6 +27,7 @@ function main(): void {
   const outDir = path.resolve(process.cwd(), 'dist-deployables');
   fs.mkdirSync(outDir, { recursive: true });
   const tarFile = path.join(outDir, `${name}-${version}.tgz`);
+  assertOnlyCurrentBundle(outDir, path.basename(tarFile));
 
   const target = path.join(outDir, 'bundle');
   fs.rmSync(target, { recursive: true, force: true });
