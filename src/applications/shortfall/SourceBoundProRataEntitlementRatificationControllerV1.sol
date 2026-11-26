@@ -196,12 +196,14 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
         emit EntitlementOperationActivated(operationId, address(representation));
     }
 
-    /// @notice Finalizes a V3 reserve after its scoped claimant operation has closed.
+    /// @notice Finalizes a V3 reserve after its scoped claimant operation has closed or been cancelled.
     /// @dev The reserve verifies zero liability, no active holds and exact protected balance.
     function finalizeProtectedCapital() external {
         if (!executionCallerBound || msg.sender != executionCaller) revert OnlyExecutionCaller(msg.sender);
         bytes32 operationId = IProtectedCapitalFinalizerV3(address(reserve)).scopedOperationId();
-        if (state[operationId] != State.Activated) revert InvalidState(state[operationId]);
+        if (state[operationId] != State.Activated && state[operationId] != State.CancelledRefunded) {
+            revert InvalidState(state[operationId]);
+        }
         IProtectedCapitalFinalizerV3(address(reserve)).finalizeProtectedCapital();
         state[operationId] = State.Finalized;
         emit ProtectedCapitalFinalized(operationId, address(reserve));

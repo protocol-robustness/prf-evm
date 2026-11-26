@@ -166,7 +166,7 @@ contract DepositorBucketControllerSafeIntegrationCandidateTest is Test {
         assertEq(proposal.registeredCount, 1);
         assertEq(proposal.registeredAmount, 10);
         (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available) =
-            controller.contribution(CONTRIBUTION_ID);
+            controller.contributionOf(firstOwner, CONTRIBUTION_ID);
         assertEq(credit.lockedAmount, 10);
         assertEq(available, 0);
 
@@ -210,7 +210,7 @@ contract DepositorBucketControllerSafeIntegrationCandidateTest is Test {
             uint256(DepositorBucketControllerV1Candidate.ProposalState.Admitted)
         );
 
-        (credit, available) = controller.contribution(CONTRIBUTION_ID);
+        (credit, available) = controller.contributionOf(firstOwner, CONTRIBUTION_ID);
         assertEq(credit.lockedAmount, 10);
         assertEq(available, 0);
 
@@ -246,7 +246,7 @@ contract DepositorBucketControllerSafeIntegrationCandidateTest is Test {
             uint256(controller.getProposal(digest).state),
             uint256(DepositorBucketControllerV1Candidate.ProposalState.Cancelled)
         );
-        (, available) = controller.contribution(CONTRIBUTION_ID);
+        (, available) = controller.contributionOf(firstOwner, CONTRIBUTION_ID);
         assertEq(available, 10, "current Safe cancellation releases the accepted depositor lock");
         uint256 ownerBalanceBefore = token.balanceOf(firstOwner);
         vm.prank(firstOwner);

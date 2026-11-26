@@ -582,7 +582,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 }
 
                 (DepositorBucketControllerV1Candidate.Credit memory creditA, uint256 availableA) =
-                    controller.contribution(CONTRIBUTION_A);
+                    controller.contributionOf(OWNER_A, CONTRIBUTION_A);
                 assertEq(creditA.deposited, 100);
                 assertEq(creditA.refunded, refundAmount);
                 assertEq(creditA.consumed, 0);
@@ -593,7 +593,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(token.balanceOf(address(controller)), 140 - refundAmount);
 
                 controller.activate(digest);
-                (creditA, availableA) = controller.contribution(CONTRIBUTION_A);
+                (creditA, availableA) = controller.contributionOf(OWNER_A, CONTRIBUTION_A);
                 assertEq(creditA.deposited, 100);
                 assertEq(creditA.refunded, refundAmount);
                 assertEq(creditA.consumed, 60);
@@ -824,8 +824,25 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 assertEq(token.balanceOf(address(controller)), 140);
                 assertEq(controller.totalCreditedLiability(), 140);
                 (DepositorBucketControllerV1Candidate.Credit memory credit,) =
-                    controller.contribution(keccak256("fee-token-contribution"));
+                    controller.contributionOf(OWNER_A, keccak256("fee-token-contribution"));
                 assertEq(credit.owner, address(0));
+            }
+
+            function testSameContributionSaltIsIsolatedByDepositor() external {
+                address attacker = address(0xBAD);
+                bytes32 salt = keccak256("public-salt-victim-may-use");
+                _deposit(attacker, salt, 1);
+                _deposit(OWNER_A, salt, 7);
+
+                (DepositorBucketControllerV1Candidate.Credit memory attackerCredit,) =
+                    controller.contributionOf(attacker, salt);
+                (DepositorBucketControllerV1Candidate.Credit memory victimCredit,) =
+                    controller.contributionOf(OWNER_A, salt);
+                assertEq(attackerCredit.owner, attacker);
+                assertEq(attackerCredit.deposited, 1);
+                assertEq(victimCredit.owner, OWNER_A);
+                assertEq(victimCredit.deposited, 7);
+                assertTrue(controller.creditKeyFor(attacker, salt) != controller.creditKeyFor(OWNER_A, salt));
             }
 
             function testReentrantTokenCallbackCannotRepeatActivation() external {
@@ -965,7 +982,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
             }
 
             function testRevisionOverflowRejectsDepositAndRefundBeforeAccountingOrTokenChanges() external {
-                bytes32 creditBase = keccak256(abi.encode(CONTRIBUTION_A, uint256(0)));
+                bytes32 creditBase = keccak256(abi.encode(controller.creditKeyFor(OWNER_A, CONTRIBUTION_A), uint256(0)));
                 bytes32 revisionSlot = bytes32(uint256(creditBase) + 6);
                 vm.store(address(controller), revisionSlot, bytes32(uint256(type(uint64).max)));
 
@@ -985,7 +1002,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.refund(CONTRIBUTION_A, 1);
 
                 (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available) =
-                    controller.contribution(CONTRIBUTION_A);
+                    controller.contributionOf(OWNER_A, CONTRIBUTION_A);
                 assertEq(credit.revision, type(uint64).max);
                 assertEq(credit.deposited, 100);
                 assertEq(credit.refunded, 0);
@@ -997,7 +1014,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
 
             function testConsentNonceOverflowRejectsSliceLockWithoutAccountingChanges() external {
                 uint64 maximumNonce = type(uint64).max;
-                bytes32 creditBase = keccak256(abi.encode(CONTRIBUTION_A, uint256(0)));
+                bytes32 creditBase = keccak256(abi.encode(controller.creditKeyFor(OWNER_A, CONTRIBUTION_A), uint256(0)));
                 bytes32 nonceSlot = bytes32(uint256(creditBase) + 6);
                 vm.store(address(controller), nonceSlot, bytes32((uint256(maximumNonce) << 64) | uint256(1)));
 
@@ -1021,7 +1038,7 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 controller.registerContributionSlice(maxNonceDigest, maxNonceSlice, siblings);
 
                 (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available) =
-                    controller.contribution(CONTRIBUTION_A);
+                    controller.contributionOf(OWNER_A, CONTRIBUTION_A);
                 assertEq(credit.nextConsentNonce, maximumNonce);
                 assertEq(credit.lockProposal, bytes32(0));
                 assertEq(credit.lockedAmount, 0);
@@ -1056,7 +1073,9 @@ contract BucketControllerTokenMock is IERC20ExactCandidate {
                 returns (address owner, uint256 revision, uint256 available)
             {
                 (DepositorBucketControllerV1Candidate.Credit memory credit, uint256 available_) =
-                    controller.contribution(contributionId);
+                    controller.contributionOf(
+                        contributionId == CONTRIBUTION_A ? OWNER_A : OWNER_B, contributionId
+                    );
                 return (credit.owner, credit.revision, available_);
             }
 

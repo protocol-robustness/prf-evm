@@ -61,7 +61,7 @@ Permissionless execution does not let an executor choose or alter the economic r
 
 ## Candidate implementation review
 
-The current controller candidate provides owner-keyed credits, partial refunds, deployment-bound Safe admission and cancellation, direct per-slice depositor consent, per-credit consent nonces, committed expiry, permissionless expiry and activation, exact token-delta checks, and atomic settlement activation. Its contract, Safe, token, settlement and proof identities are constructor-pinned. A contribution ID with any activated amount cannot be deposited into or locked again; an unconsumed remainder stays refundable.
+The current controller candidate provides depositor-scoped credits: the public contribution salt is combined with the depositor and controller address for storage, so another depositor cannot squat the same salt. It also provides partial refunds, deployment-bound Safe admission and cancellation, direct per-slice depositor consent, per-credit consent nonces, committed expiry, permissionless expiry and activation, exact token-delta checks, and atomic settlement activation. Its contract, Safe, token, settlement and proof identities are constructor-pinned. A contribution ID with any activated amount cannot be deposited into or locked again; an unconsumed remainder stays refundable.
 
 The following remain qualification gates or design questions; do not describe the candidate as satisfying the full profile until each is resolved and evidenced:
 

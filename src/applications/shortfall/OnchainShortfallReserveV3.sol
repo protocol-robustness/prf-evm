@@ -14,7 +14,7 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
     bytes32 public constant ECONOMIC_STATE_DOMAIN = keccak256("prf.economic-reserve-state.v3");
     bytes32 public constant OBSERVATION_DOMAIN = keccak256("prf.authoritative-reserve-observation.v3");
     bytes32 public constant TERMINAL_CONDITIONS = keccak256(
-        "allocator-closed;zero-outstanding-liability;no-active-reserve-holds;exact-protected-balance"
+        "allocator-closed-or-cancelled;zero-outstanding-liability;no-active-reserve-holds;refund-all-reserve-custody"
     );
 
     IERC20 public immutable override token;
@@ -387,7 +387,7 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         revert WrongOperation();
     }
 
-    /// @notice Releases only the policy-bound protected amount after the scoped claimant operation is closed.
+    /// @notice Refunds all remaining reserve custody after the scoped operation is terminal.
     function finalizeProtectedCapital() external onlyRatificationAuthority nonReentrant {
         if (finalized) revert Terminal();
         if (!ratificationAuthorityBound || policyRoot == bytes32(0)) revert InvalidRatificationAuthority();
@@ -395,7 +395,9 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         IShortfallEntitlementAllocatorV1 entitlementAllocator = IShortfallEntitlementAllocatorV1(address(allocator));
         IShortfallEntitlementAllocatorV1.EntitlementOperation memory operation =
             entitlementAllocator.entitlementOperation(scopedOperationId);
-        if (operation.state != IShortfallAllocatorV2.State.Closed) revert OperationNotClosed();
+        if (operation.state != IShortfallAllocatorV2.State.Closed && operation.state != IShortfallAllocatorV2.State.Cancelled) {
+            revert OperationNotClosed();
+        }
         // Production allocator's liability is an independently readable state variable.
         if (entitlementAllocator.outstandingLiability(scopedOperationId) != 0) revert OperationNotClosed();
         uint256 reserveBefore = token.balanceOf(address(this));

@@ -67,8 +67,9 @@ interface IProRataSettlementV2Candidate {
 /// @dev Unadopted and not deployment-qualified. Constructor bounds are provisional; this contract must
 ///      not be deployed for custody until the admission, entitlement and deployment profiles are adopted.
 contract DepositorBucketControllerV1Candidate {
-    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v4");
-    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v4");
+    bytes32 public constant PROFILE_ID = keccak256("prf.depositor-bucket-controller.candidate.v5");
+    bytes32 public constant PROPOSAL_DOMAIN = keccak256("prf.depositor-bucket-proposal.candidate.v5");
+    bytes32 public constant CREDIT_KEY_DOMAIN = keccak256("prf.depositor-bucket-credit-key.candidate.v1");
     bytes32 public constant AUTHORIZE_LOCK_AND_ACTIVATION =
         keccak256("prf.depositor-bucket-action.authorize-lock-and-activation.candidate.v1");
     bytes32 public constant SLICE_LEAF_DOMAIN = keccak256("prf.depositor-bucket-contribution-slice.candidate.v1");
@@ -144,7 +145,9 @@ contract DepositorBucketControllerV1Candidate {
     uint16 public immutable maximumEntitlementCount;
     uint32 public immutable maximumProofBytes;
 
-    mapping(bytes32 contributionId => Credit) private _credits;
+    // Scope public salts by depositor so an unrelated account cannot squat a
+    // victim's contribution identifier before its first deposit.
+    mapping(bytes32 ownerScopedCreditKey => Credit) private _credits;
     mapping(bytes32 proposalDigest => Proposal) private _proposals;
     mapping(bytes32 proposalDigest => mapping(uint256 word => uint256 bits)) private _registeredSliceWords;
     mapping(bytes32 proposalDigest => mapping(uint16 index => bytes32 contributionId)) private _sliceContribution;
@@ -257,12 +260,13 @@ contract DepositorBucketControllerV1Candidate {
     /// @notice Credit exact ERC-20 units to a non-transferable contribution owned by the caller.
     function deposit(bytes32 contributionId, uint256 amount) external nonReentrant {
         if (contributionId == bytes32(0) || amount == 0) revert InvalidContribution();
-        Credit storage credit = _credits[contributionId];
+        bytes32 creditKey = _creditKey(msg.sender, contributionId);
+        Credit storage credit = _credits[creditKey];
         if (credit.owner == address(0)) credit.owner = msg.sender;
         if (credit.owner != msg.sender) revert Unauthorized(msg.sender);
         if (credit.consumed != 0) revert ContributionAlreadyActivated(contributionId);
         _requireRevisionAvailable(credit);
-        _syncExpiredLock(contributionId, credit);
+        _syncExpiredLock(creditKey, credit);
 
         uint256 beforeBalance = token.balanceOf(address(this));
         if (!token.transferFrom(msg.sender, address(this), amount)) revert InvalidTokenTransfer();
@@ -278,10 +282,11 @@ contract DepositorBucketControllerV1Candidate {
 
     /// @notice Partially or fully refund only unlocked credit to its recorded depositor.
     function refund(bytes32 contributionId, uint256 amount) external nonReentrant {
-        Credit storage credit = _credits[contributionId];
+        bytes32 creditKey = _creditKey(msg.sender, contributionId);
+        Credit storage credit = _credits[creditKey];
         if (credit.owner == address(0) || msg.sender != credit.owner || amount == 0) revert Unauthorized(msg.sender);
         _requireRevisionAvailable(credit);
-        _syncExpiredLock(contributionId, credit);
+        _syncExpiredLock(creditKey, credit);
         uint256 available = _available(credit);
         if (amount > available) revert InsufficientAvailableCredit(available, amount);
 
@@ -364,8 +369,9 @@ contract DepositorBucketControllerV1Candidate {
         if (!_verifySlice(proposal, slice, siblings)) revert InvalidSliceProof();
         if (_sliceRegistered(proposalDigest, slice.sliceIndex)) revert DuplicateSlice(slice.sliceIndex);
 
-        Credit storage credit = _credits[slice.contributionId];
-        _syncExpiredLock(slice.contributionId, credit);
+        bytes32 creditKey = _creditKey(slice.depositor, slice.contributionId);
+        Credit storage credit = _credits[creditKey];
+        _syncExpiredLock(creditKey, credit);
         if (credit.owner == address(0) || credit.owner != msg.sender) revert Unauthorized(msg.sender);
         if (credit.consumed != 0) revert ContributionAlreadyActivated(slice.contributionId);
         if (credit.revision != slice.expectedContributionRevision) {
@@ -383,7 +389,7 @@ contract DepositorBucketControllerV1Candidate {
         credit.lockedAmount = slice.amountToLock;
         credit.nextConsentNonce++;
         _markSliceRegistered(proposalDigest, slice.sliceIndex);
-        _sliceContribution[proposalDigest][slice.sliceIndex] = slice.contributionId;
+        _sliceContribution[proposalDigest][slice.sliceIndex] = creditKey;
         _sliceAmount[proposalDigest][slice.sliceIndex] = slice.amountToLock;
         proposal.registeredCount++;
         proposal.registeredAmount += slice.amountToLock;
@@ -426,9 +432,10 @@ contract DepositorBucketControllerV1Candidate {
     }
 
     /// @notice Anyone can release one terminal proposal lock; refund also performs this lazily.
-    function releaseExpiredLock(bytes32 contributionId) external {
-        Credit storage credit = _credits[contributionId];
-        if (!_syncExpiredLock(contributionId, credit)) revert InvalidContribution();
+    function releaseExpiredLock(address owner, bytes32 contributionId) external {
+        bytes32 creditKey = _creditKey(owner, contributionId);
+        Credit storage credit = _credits[creditKey];
+        if (!_syncExpiredLock(creditKey, credit)) revert InvalidContribution();
     }
 
     /// @notice Permissionless atomic activation after every exact slice has been consented and locked.
@@ -510,8 +517,27 @@ contract DepositorBucketControllerV1Candidate {
     }
 
     function contribution(bytes32 contributionId) external view returns (Credit memory credit, uint256 available) {
-        credit = _credits[contributionId];
+        credit = _credits[_creditKey(msg.sender, contributionId)];
         available = _availableAt(credit, block.timestamp);
+    }
+
+    /// @notice Reads a credit by depositor and public contribution salt.
+    function contributionOf(address owner, bytes32 contributionId)
+        external
+        view
+        returns (Credit memory credit, uint256 available)
+    {
+        credit = _credits[_creditKey(owner, contributionId)];
+        available = _availableAt(credit, block.timestamp);
+    }
+
+    function _creditKey(address owner, bytes32 contributionId) private view returns (bytes32) {
+        return keccak256(abi.encode(CREDIT_KEY_DOMAIN, address(this), owner, contributionId));
+    }
+
+    /// @notice Returns the storage identity used for a depositor-scoped credit.
+    function creditKeyFor(address owner, bytes32 contributionId) external view returns (bytes32) {
+        return _creditKey(owner, contributionId);
     }
 
     function getProposal(bytes32 proposalDigest) external view returns (Proposal memory) {

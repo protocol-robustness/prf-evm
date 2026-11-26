@@ -247,6 +247,37 @@ contract OnchainShortfallReserveV3ProductionAllocatorTest is Test {
         assertTrue(reserve.finalized());
     }
 
+    function test_CancelledOperationCanFinalizeAndRefundEntireReserve() public {
+        bytes32 preparedRoot = keccak256("cancelled-operation-prepared-root");
+        IOnchainShortfallEntitlementReserveV1.EntitlementRatificationRequest memory request =
+            IOnchainShortfallEntitlementReserveV1.EntitlementRatificationRequest({
+                operationId: OP,
+                preparedOperationRoot: preparedRoot,
+                expectedReserveStateCommitment: reserve.currentCommitment(preparedRoot),
+                allocationBindingRoot: BINDING,
+                descriptorRoot: keccak256("cancelled-operation-descriptor"),
+                evmEntitlementTableRoot: representation.logicalRoot(),
+                entitlementCount: 3,
+                entitlementTotal: 70,
+                allocationClaimRoot: _node(
+                    CLAIM_NODE_DOMAIN,
+                    _node(CLAIM_NODE_DOMAIN, claimLeaves[0], claimLeaves[1]),
+                    claimLeaves[2]
+                ),
+                beneficiaryProfileWord: PROFILE,
+                residualRecipient: address(this)
+            });
+        reserve.ratifyAndFundEntitlement(request);
+        reserve.cancelAndRefundEntitlement(OP);
+
+        assertEq(uint8(allocator.entitlementOperation(OP).state), uint8(IShortfallAllocatorV2.State.Cancelled));
+        assertEq(token.balanceOf(address(reserve)), 80);
+        reserve.finalizeProtectedCapital();
+        assertEq(token.balanceOf(CAROL), 80);
+        assertEq(token.balanceOf(address(reserve)), 0);
+        assertTrue(reserve.finalized());
+    }
+
     function _withdraw(uint256 index, string memory claim, address beneficiary, uint256 amount, bytes32 salt) private {
         vm.prank(beneficiary);
         allocator.withdraw(

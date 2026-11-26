@@ -234,6 +234,7 @@ contract PartialFillV3ControlledTest is Test {
         vm.serializeAddress(obj, "reserve", address(reserve));
         vm.serializeAddress(obj, "token", address(token));
         vm.serializeAddress(obj, "allocator", address(allocator));
+        vm.serializeBytes32(obj, "prepared-operation-root", preparedRoot);
         vm.serializeBytes32(obj, "configuration-root", configurationRoot);
         vm.serializeString(obj, "configuration-epoch", "0");
         vm.serializeBytes32(obj, "source-verifier-id", verifierId);
