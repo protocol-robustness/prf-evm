@@ -4,6 +4,7 @@
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,7 +20,15 @@ def require(condition, message):
 
 
 def read_json(path):
-    return json.loads(path.read_text())
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key: " + key)
+            result[key] = value
+        return result
+
+    return json.loads(path.read_text(), object_pairs_hook=unique_keys)
 
 
 def sha256(path):
@@ -35,15 +44,87 @@ def marker_objects(log, marker):
     return [json.loads(match.group(1)) for match in pattern.finditer(log)]
 
 
-def verify_manifest():
-    manifest = read_json(EVIDENCE / "manifest.json")
+def git_commit(root, revision):
+    require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision) is not None,
+            "Git identity must be a full lowercase commit hash")
+    result = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", revision + "^{commit}"],
+        check=False, capture_output=True, text=True)
+    require(result.returncode == 0 and result.stdout.strip() == revision,
+            "manifest Git commit is unavailable: " + revision)
+    return revision
+
+
+def git_blob_sha256(root, revision, relative_path):
+    result = subprocess.run(
+        ["git", "-C", str(root), "show", revision + ":" + relative_path],
+        check=False, capture_output=True)
+    require(result.returncode == 0,
+            "manifest path is absent from pinned Git commit: " + relative_path)
+    return hashlib.sha256(result.stdout).hexdigest()
+
+
+def verify_manifest(root=ROOT):
+    evidence = root / "evidence/composed-pro-rata-v2-settlement"
+    manifest = read_json(evidence / "manifest.json")
     require(manifest.get("schema") == "prf-evm.composed-pro-rata-v2-settlement.v1", "wrong manifest schema")
-    sidecar = (EVIDENCE / "manifest.sha256").read_text().split()
-    require(sidecar and sidecar[0] == sha256(EVIDENCE / "manifest.json"), "release manifest digest mismatch")
-    for item in manifest["files"]:
-        path = ROOT / item["path"]
-        require(path.is_file(), "missing artifact: " + item["path"])
-        require(sha256(path) == item["sha256"], "artifact hash mismatch: " + item["path"])
+    sidecar = (evidence / "manifest.sha256").read_text().split()
+    require(sidecar == [sha256(evidence / "manifest.json"), "manifest.json"],
+            "release manifest digest mismatch")
+
+    source = manifest.get("source", {})
+    source_commit = git_commit(root, source.get("baseGitCommit"))
+    packet = manifest.get("evidencePacket", {})
+    packet_commit = git_commit(root, packet.get("filesGitCommit"))
+    ancestor = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", source_commit, packet_commit],
+        check=False)
+    require(ancestor.returncode == 0,
+            "evidence packet revision must descend from the qualification source revision")
+
+    files = manifest.get("files")
+    require(isinstance(files, list) and files, "manifest file set is missing")
+    entries = {}
+    for item in files:
+        require(isinstance(item, dict), "manifest file entry must be an object")
+        relative_path = item.get("path")
+        digest = item.get("sha256")
+        require(isinstance(relative_path, str)
+                and relative_path
+                and not Path(relative_path).is_absolute()
+                and ".." not in Path(relative_path).parts,
+                "manifest contains an unsafe file path")
+        require(relative_path not in entries, "duplicate manifest file path: " + relative_path)
+        require(isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) is not None,
+                "manifest contains an invalid SHA-256 digest: " + relative_path)
+        entries[relative_path] = digest
+
+        # The evidence-packet commit binds the exact retained set independently
+        # of the current checkout and the qualification's source revision.
+        require(git_blob_sha256(root, packet_commit, relative_path) == digest,
+                "evidence packet commit hash mismatch: " + relative_path)
+
+        if relative_path.startswith("evidence/") or relative_path.startswith("test/fixtures/"):
+            path = root / relative_path
+            require(path.is_file(), "missing retained evidence artifact: " + relative_path)
+            require(sha256(path) == digest,
+                    "retained evidence artifact hash mismatch: " + relative_path)
+        else:
+            require(git_blob_sha256(root, source_commit, relative_path) == digest,
+                    "qualification source hash mismatch: " + relative_path)
+
+    snapshot = source.get("qualificationTestSnapshot", {})
+    source_test = snapshot.get("repositoryPath")
+    retained_test = snapshot.get("snapshotPath")
+    test_digest = snapshot.get("sha256")
+    require(snapshot.get("gitCommit") == source_commit,
+            "qualification test snapshot commit differs from source revision")
+    require(isinstance(source_test, str) and retained_test in entries,
+            "qualification test snapshot is not bound by the manifest file set")
+    require(test_digest == entries[retained_test],
+            "qualification test snapshot digests are inconsistent")
+    require(git_blob_sha256(root, source_commit, source_test) == test_digest,
+            "qualification test snapshot does not match its pinned source revision")
     return manifest
 
 

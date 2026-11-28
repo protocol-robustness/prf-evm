@@ -6,7 +6,7 @@
     "repository": "prf-evm",
     "baseGitCommit": "0dad4c2790a60ecca9a41c5d518f99522eab94ce",
     "sourceIdentityMethod": "base Git commit plus SHA-256 for every listed implementation, test, input and evidence file",
-    "sourceTreeIdentity": "SHA-256 values for all implementation, test, input, replay, accounting and execution files listed below; manifest and sidecar are separately hashed by manifest.sha256; requalified against current base Git commit 0dad4c2790a60ecca9a41c5d518f99522eab94ce",
+    "sourceTreeIdentity": "Implementation and qualification-test files are resolved at baseGitCommit; retained input and evidence files are bound by evidencePacket.filesGitCommit and their listed SHA-256 values. The manifest and sidecar are separately bound by manifest.sha256.",
     "previousBaseGitCommit": "46a6910a8849b45e63a69c11f1741e837df5f64e",
     "qualificationTestSnapshot": {
       "repositoryPath": "test/PartialFillV3Controlled.t.sol",
@@ -14,6 +14,10 @@
       "gitCommit": "0dad4c2790a60ecca9a41c5d518f99522eab94ce",
       "sha256": "4c2417e6d41ee8da9cfd120b4c3673181a5134413d4fdd9aa13157680fadfac6"
     }
+  },
+  "evidencePacket": {
+    "filesGitCommit": "008f38150a0d0cc709ac55fbbc6861a76ccaa430",
+    "identityMethod": "Every listed file must match its SHA-256 value and the Git blob at filesGitCommit; retained evidence files are also verified from the current evidence packet."
   },
   "operation": {
     "id": "0x6fbe4a9888b84c0245dcc21e15835a7e7c5ede9b9fc42a77baf0600b8f46a414",
