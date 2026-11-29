@@ -11,3 +11,5 @@ node_modules/
 /deployables/
 /dist-deployables/
 
+#pycache
+scripts/__pycache__

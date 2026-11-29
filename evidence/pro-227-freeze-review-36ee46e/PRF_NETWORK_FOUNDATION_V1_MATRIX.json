@@ -1,0 +1,384 @@
+{
+  "schema": "prf.network-foundation-interface-authority-matrix.v1",
+  "status": "draft-freeze-independent-review-required",
+  "freezeRootAlgorithm": {
+    "hash": "SHA-256",
+    "preimage": "PRF_NETWORK_FOUNDATION_V1_FREEZE_V1\\n<spec-sha256>\\n<matrix-json>",
+    "specPath": "docs/specs/PRF_NETWORK_FOUNDATION_V1.md",
+    "matrixJson": "UTF-8 compact JSON with lexicographically sorted keys and freezeRoot omitted"
+  },
+  "sourcePins": {
+    "evm": {
+      "repository": "protocol-robustness/prf-evm",
+      "revision": "4e42e2b66813f1341631d40144228f8a42b720da",
+      "role": "current EVM source snapshot at freeze drafting"
+    },
+    "prf": {
+      "repository": "protocol-robustness/protocol-robustness-framework",
+      "revision": "06d9ed6bf676014750f8797ac9e8941904eb3910",
+      "role": "current PRF source snapshot at freeze drafting"
+    },
+    "linearBaseline": {
+      "requestedEvmMain": "9f702a10446f7e045bab6f281f20b53f80f8b32d",
+      "requestedPrfIntegration": "a894acc2705cf67217f1228f02d138d9bab37663",
+      "note": "Refreshed local source pins above supersede these kickoff references for review; remote main could not be refreshed in this environment."
+    }
+  },
+  "existingInterfaces": [
+    {
+      "name": "IPrfChainInstanceGenesis",
+      "path": "src/interfaces/IPrfChainInstanceGenesis.sol",
+      "sha256": "328111f11c0fed57053ae5d26a2d679fbe2c0c9e54958f3255b51fd883e373ce",
+      "reuse": "network identity, chain IDs, authority roots, sealed genesis"
+    },
+    {
+      "name": "IPrfEvidenceAnchor",
+      "path": "src/interfaces/IPrfEvidenceAnchor.sol",
+      "sha256": "2289755a978161f92480879b2904c128d3b4bde4234ddc74b1cd7e075cea9162",
+      "reuse": "immutable evidence commitments"
+    },
+    {
+      "name": "IPrfVerifierRegistry",
+      "path": "src/interfaces/IPrfVerifierRegistry.sol",
+      "sha256": "074345570d5127e609bc9ce1721d5133f722a68fd5194406ba7f411f3708fcbf",
+      "reuse": "immutable verifier snapshots; no duplicate registry"
+    },
+    {
+      "name": "IPrfStatementAdmission",
+      "path": "src/interfaces/IPrfStatementAdmission.sol",
+      "sha256": "d93215ea6faeef4ecfe05f99352400d239233fa3701c1c336b1d54bd95adc569",
+      "reuse": "proof admission receipts; separate from network acceptance"
+    },
+    {
+      "name": "PrfAssuredOperationConsumer",
+      "path": "src/consumers/PrfAssuredOperationConsumer.sol",
+      "sha256": "06622883b5b44270d3428da02623f779fe2960f217542ccb84418f042258dd72",
+      "reuse": "operation-scoped consumption; no generic custody surface"
+    }
+  ],
+  "proposedInterfaces": [
+    {
+      "name": "IPrfRegistry",
+      "methods": [
+        "publish(Definition)",
+        "selectCanonical(scopeId,definitionId,revisionRoot)",
+        "definition(revisionRoot)",
+        "canonicalRevision(scopeId,definitionId)",
+        "isPublished(revisionRoot)"
+      ],
+      "events": [
+        "DefinitionPublished(scopeId,definitionId,revisionRoot,publisher,kind,contentRoot,policyRoot,predecessorRoot,version)",
+        "CanonicalRevisionSelected(scopeId,definitionId,revisionRoot,owner,previousRoot,version)"
+      ],
+      "storage": "immutable revision roots and definitions; owner-scoped canonical root and version",
+      "publication": "permissionless",
+      "canonicalSelection": "owner or explicitly authorized successor",
+      "identifier": "owner scoped (scopeId,definitionId); revision root commits all definition fields",
+      "replay": "identical publish idempotent; reused root with changed bytes reverts; predecessor exact and version +1"
+    },
+    {
+      "name": "IPrfOperations",
+      "methods": [
+        "submit(scopeId,useCaseRevisionRoot,policyRoot,inputRoot,evidenceRoot,submitter,nonce,validUntil)",
+        "recordDisposition(operationId,disposition,dispositionRoot,authorization)",
+        "expire(operationId)",
+        "cancel(operationId,authorization)",
+        "submission(operationId)",
+        "nonceUsed(scopeId,submitter,nonce)"
+      ],
+      "events": [
+        "OperationSubmitted(operationId,scopeId,useCaseRevisionRoot,policyRoot,inputRoot,evidenceRoot,submitter,nonce,validUntil)",
+        "OperationDispositionRecorded(operationId,disposition,dispositionRoot,policyRoot)"
+      ],
+      "storage": "immutable submission and one terminal disposition; used scope/submitter/nonce",
+      "submission": "permissionless",
+      "disposition": "pinned use-case policy evaluator; permissionless relay of valid authorization",
+      "replay": "operation ID binds genesis, chain, contract and all inputs; reused nonce cannot repeat effect",
+      "effects": "no generic callback, execution, token transfer, or custody"
+    },
+    {
+      "name": "IPrfNetworkCheckpoint",
+      "methods": [
+        "propose(Checkpoint,signatures)",
+        "checkpoint(checkpointRoot)",
+        "canonicalHead()",
+        "signerEndorsement(checkpointRoot,signer)"
+      ],
+      "events": [
+        "CheckpointCertified(checkpointRoot,predecessorRoot,sequence,epoch,eventManifestRoot,eventCount,dagStateRoot,frontierRoot,policyRoot,membershipRoot,resultingPolicyRoot,resultingMembershipRoot)",
+        "CheckpointConflict(predecessorRoot,firstRoot,competingRoot,sequence)"
+      ],
+      "storage": "certified checkpoint roots, predecessor/sequence, conflict roots, endorsement bitmap",
+      "signingDomain": "EIP-712 schema, chainId, verifyingContract, networkGenesisRoot",
+      "membership": "resolved from predecessor-pinned membership and policy; no caller-selected threshold",
+      "transition": "outgoing policy authorizes successor roots; roots become governing at next checkpoint",
+      "conflict": "retain both valid successors; no implicit timestamp/order/sequence fork choice"
+    }
+  ],
+  "canonicalIdentity": {
+    "hash": "SHA-256",
+    "domains": [
+      "prf.registry-definition.v1",
+      "prf.operation.v1",
+      "prf.operation-disposition.v1",
+      "prf.network-checkpoint.v1",
+      "prf.checkpoint-event-manifest.v1",
+      "prf.checkpoint-certificate.v1"
+    ],
+    "encoding": "pinned PRF canonical JSON/EDN; reject non-canonical and unknown fields",
+    "signatureEnvelope": "EIP-712 authenticates exact PRF root; does not replace PRF root",
+    "requiredVectors": [
+      "wrong chain/genesis/contract/domain",
+      "stale predecessor and skipped sequence",
+      "duplicate/revoked/replayed signer",
+      "competing successors and double-sign evidence",
+      "duplicate submission and changed input on nonce reuse",
+      "incomplete/reordered event range",
+      "missing/corrupt artifact and state-root mismatch",
+      "restart/reorg cursor recovery",
+      "cross-language canonical bytes and roots"
+    ]
+  },
+  "authorityMatrix": [
+    {
+      "action": "publish definition",
+      "principal": "any caller",
+      "grant": "discoverability only"
+    },
+    {
+      "action": "select canonical revision",
+      "principal": "scope owner or authorized successor",
+      "grant": "prospective scoped canonical selection"
+    },
+    {
+      "action": "submit operation",
+      "principal": "any caller",
+      "grant": "pending operation record"
+    },
+    {
+      "action": "terminal disposition",
+      "principal": "policy-named evaluator; relay is permissionless",
+      "grant": "policy-scoped disposition only"
+    },
+    {
+      "action": "checkpoint endorsement",
+      "principal": "eligible distinct witness under predecessor policy",
+      "grant": "endorsement of exact checkpoint root"
+    },
+    {
+      "action": "policy/membership transition",
+      "principal": "outgoing authority",
+      "grant": "prospective successor authority"
+    },
+    {
+      "action": "keeper relay",
+      "principal": "any keeper or direct caller",
+      "grant": "no decision authority"
+    },
+    {
+      "action": "research acceptance",
+      "principal": "existing research policy",
+      "grant": "domain acceptance only"
+    },
+    {
+      "action": "application execution",
+      "principal": "existing application authority",
+      "grant": "application execution only"
+    }
+  ],
+  "verifierOutcomes": [
+    "locally-valid",
+    "certified",
+    "current-observed",
+    "stale-or-unknown",
+    "conflicting",
+    "invalid"
+  ],
+  "availabilityProfile": {
+    "minimumIndependentNodes": 2,
+    "freshClientWithoutOrigin": true,
+    "verifyBytesAgainstCanonicalRoot": true,
+    "missingOrCorrupt": "fail-closed",
+    "claim": "observed retrieval only; no permanent-availability or slashing claim",
+    "retention": {
+      "minimumDaysAfterPublication": 90,
+      "minimumDaysAfterPilotCloseout": 90,
+      "covers": [
+        "certified checkpoints",
+        "manifests and referenced artifacts",
+        "retrieval receipts",
+        "conflict records"
+      ]
+    }
+  },
+  "migrationAndDeployment": {
+    "existingABIsStorageEventsHashDomains": "unchanged",
+    "newContracts": "new deployment; no in-place migration",
+    "rollback": "stop advancement; preserve evidence; resume from last independently verified checkpoint",
+    "testnet": "Base Sepolia only after separate approved preflight",
+    "mainnet": false,
+    "realCustody": false
+  },
+  "acceptanceBlockers": [
+    "independent policy-owner signature over this freezeRoot",
+    "bootstrap genesis/policy/membership and source-independence pins",
+    "approved EIP-712/PRF vectors",
+    "event completeness and finalized cursor input",
+    "scope-owner succession rule",
+    "two independent storage operators and retention",
+    "separate Base Sepolia preflight approval"
+  ],
+  "review": {
+    "independentReviewer": null,
+    "signature": null,
+    "decision": "pending",
+    "implementationGate": "closed"
+  },
+  "receiptInventory": [
+    {
+      "claim": "research ratification",
+      "artifact": "prf/research-ratification-artifact.v1",
+      "reuse": "reconstruct exact claim/target/policy/contributions/result; trust, authority and history completeness remain separate"
+    },
+    {
+      "claim": "signed researcher position",
+      "artifact": "researcher-decision.v2 + prf/research-contribution.v1",
+      "reuse": "exact target/round/policy, key eligibility, dissent/challenge and replay checks"
+    },
+    {
+      "claim": "three-member authority profile",
+      "artifact": "canonical three-member signed certificate/evaluator",
+      "reuse": "only explicit authority-profile conformance; not researcher ratification, checkpoint certification, or BFT finality; no quorum inferred from labels"
+    },
+    {
+      "claim": "evidence lineage",
+      "artifact": "PRF execution-node DAG + semantic CAS",
+      "reuse": "content roots and parent links; reachability alone is not completeness"
+    },
+    {
+      "claim": "proof admission",
+      "artifact": "IPrfStatementAdmission.AdmissionReceipt + StatementAdmitted",
+      "reuse": "captures genesis/configuration/verifier/statement inputs; not acceptance or current applicability"
+    },
+    {
+      "claim": "EVM evidence anchor",
+      "artifact": "IPrfEvidenceAnchor.EvidenceCommitment + EvidenceAnchored",
+      "reuse": "subject/statement/evidence/policy/verifier roots and sequence"
+    },
+    {
+      "claim": "application consumption",
+      "artifact": "PrfAssuredOperationConsumer events and existing pro-rata lifecycle events",
+      "reuse": "application-scoped effects only; not generic network operations"
+    },
+    {
+      "claim": "certified head observation",
+      "artifact": "head-observation.v1 (PRO-94)",
+      "reuse": "nonce/freshness-bound reports from configured sources; no global latestness"
+    },
+    {
+      "claim": "artifact retrieval",
+      "artifact": "new prf/artifact-retrieval-receipt.v1 proposed",
+      "fields": [
+        "artifactRoot",
+        "cid",
+        "byteLength",
+        "byteDigest",
+        "nodeIdentity",
+        "nodeKey",
+        "requestNonce",
+        "retrievedAt",
+        "responseStatus",
+        "verificationResult"
+      ],
+      "limit": "observed retrieval only"
+    },
+    {
+      "claim": "current applicability/invalidation",
+      "artifact": "new prf/applicability-assessment.v1 proposed after policy review",
+      "fields": [
+        "subjectRoot",
+        "historicalReceiptRoots",
+        "assessmentPolicyRoot",
+        "dependencyChangeRoots",
+        "asOfCheckpointRoot",
+        "headObservationRoots",
+        "impactedClaimRoots",
+        "unaffectedClaimRoots",
+        "outcome",
+        "predecessorAssessmentRoot",
+        "recoveryEvidenceRoots"
+      ],
+      "limit": "preserve historical assessments; repair is not proof of recovery"
+    },
+    {
+      "claim": "operation lifecycle",
+      "artifact": "new PrfOperations events",
+      "reuse": "complete pending/accepted/rejected/expired/cancelled transition history"
+    }
+  ],
+  "keyCustodyAndRotation": {
+    "privateKeys": "remain under witness-operator custody and are never published",
+    "antiEquivocation": "durable lock persisted before signing; fail closed if persistence unavailable",
+    "rotation": "outgoing policy authorizes new key/membership roots effective at next checkpoint",
+    "historicalValidation": "use membership snapshot governing checkpoint sequence",
+    "bootstrap": "clients pin genesis and initial policy/membership roots and independently configured source identities out of band"
+  },
+  "implementationOwnership": [
+    {
+      "deliverable": "freeze interfaces, authority, qualification contract",
+      "issue": "PRO-227",
+      "owner": "protocol design; independent policy-owner review required"
+    },
+    {
+      "deliverable": "permissionless registry",
+      "issue": "PRO-228",
+      "owner": "registry implementation and tests"
+    },
+    {
+      "deliverable": "canonical operations",
+      "issue": "PRO-229",
+      "owner": "operation lifecycle implementation and tests"
+    },
+    {
+      "deliverable": "authenticated checkpoint contract",
+      "issue": "PRO-230",
+      "owner": "checkpoint implementation and independent replay vectors"
+    },
+    {
+      "deliverable": "replicated artifact availability",
+      "issue": "PRO-231",
+      "owner": "two independent storage operators and retrieval evidence"
+    },
+    {
+      "deliverable": "neutral adapters and compatibility",
+      "issue": "PRO-232",
+      "owner": "EVM adapter implementation and compatibility tests"
+    },
+    {
+      "deliverable": "observer, replay, node synchronization",
+      "issue": "PRO-233",
+      "owner": "observer/replay implementation and independent nodes"
+    },
+    {
+      "deliverable": "research acceptance, receipts, applicability",
+      "issue": "PRO-234",
+      "owner": "receipt composition and applicability evaluation"
+    },
+    {
+      "deliverable": "keeper and deployment tooling",
+      "issue": "PRO-235",
+      "owner": "permissionless relay/bootstrap tooling; deployment approver separate"
+    },
+    {
+      "deliverable": "pro-rata and ratification vertical slice",
+      "issue": "PRO-236",
+      "owner": "synthetic application integration and two-node reproduction"
+    },
+    {
+      "deliverable": "independent qualification and testnet closeout",
+      "issue": "PRO-237",
+      "owner": "reviewer independent of implementation operator"
+    }
+  ],
+  "freezeRoot": "sha256:36ee46eab1fd314f38ee989a1431f1db99353dbe6987d4460bbb10db8a591c3c"
+}
