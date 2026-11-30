@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { createHash } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, basename, join } from 'node:path';
 
@@ -12,6 +13,19 @@ const normalizeHash = (value, name) => {
   if (typeof value !== 'string' || !/^0x[0-9a-f]{64}$/i.test(value)) throw new Error(`invalid ${name}`);
   return value.toLowerCase();
 };
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function bootstrapFingerprint(bootstrap) {
+  validateBootstrap(bootstrap);
+  return `sha256:${createHash('sha256').update(canonicalJson(bootstrap)).digest('hex')}`;
+}
 
 const MASK_64 = (1n << 64n) - 1n;
 const KECCAK_ROUNDS = [
@@ -164,8 +178,14 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   try { state = JSON.parse(await readFile(statePath, 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (state && (state.schema !== 'prf/network-observer-state.v1' || state.chainId !== String(bootstrap.chainId) || state.genesisBlockHash !== bootstrap.genesisBlockHash.toLowerCase())) throw new Error('persisted state is for a different chain or genesis');
+  if (state && state.bootstrapFingerprint !== bootstrapFingerprint(bootstrap)) throw new Error('persisted state bootstrap fingerprint differs from trusted bootstrap');
+  if (state && (!state.cursor || !Number.isSafeInteger(state.cursor.number) || state.cursor.number < 0 || !/^0x[0-9a-f]{64}$/.test(state.cursor.hash) || !Array.isArray(state.logs))) throw new Error('persisted observer state is malformed');
 
   const contractsByAddress = new Map(bootstrap.contracts.map(({ address, role }) => [address.toLowerCase(), role]));
+  if (state) {
+    const normalizedStateLogs = normalizeLogs(state.logs, contractsByAddress, 0n, BigInt(state.cursor.number));
+    if (JSON.stringify(normalizedStateLogs) !== JSON.stringify(state.logs)) throw new Error('persisted observer logs are not canonical, unique, and ordered');
+  }
   for (const contract of bootstrap.contracts) {
     const code = await rpc('eth_getCode', [contract.address, 'latest']);
     if (typeof code !== 'string' || !/^0x[0-9a-f]+$/i.test(code) || code === '0x') throw new Error(`no runtime code for pinned ${contract.role} contract`);
@@ -181,6 +201,7 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
     state = {
       schema: 'prf/network-observer-state.v1', chainId: String(bootstrap.chainId),
       genesisBlockHash: bootstrap.genesisBlockHash.toLowerCase(),
+      bootstrapFingerprint: bootstrapFingerprint(bootstrap),
       cursor: { number: Number(anchorNumber), hash: normalizeHash(anchor.hash, 'anchor block hash') },
       logs: [],
     };

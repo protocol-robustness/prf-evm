@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keccak256Hex, normalizeLogs, rebuildObserver, syncObserver, validateBootstrap } from './network-observer.mjs';
+import { bootstrapFingerprint, keccak256Hex, normalizeLogs, rebuildObserver, syncObserver, validateBootstrap } from './network-observer.mjs';
 
 const hash = (char) => `0x${char.repeat(64)}`;
 const address = `0x${'a'.repeat(40)}`;
@@ -34,6 +34,13 @@ test('bootstrap requires finality, chain genesis, and pinned contract code', () 
   assert.equal(validateBootstrap(bootstrap()).chainId, '84532');
   assert.throws(() => validateBootstrap({ ...bootstrap(), finality: { mode: 'latest' } }), /finality mode/);
   assert.throws(() => validateBootstrap({ ...bootstrap(), contracts: [] }), /at least one event contract/);
+});
+
+test('bootstrap fingerprint is key-order independent and binds observer configuration', () => {
+  const value = bootstrap();
+  const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
+  assert.equal(bootstrapFingerprint(value), bootstrapFingerprint(reordered));
+  assert.notEqual(bootstrapFingerprint(value), bootstrapFingerprint({ ...value, chunkSize: value.chunkSize + 1 }));
 });
 
 test('runtime code hashing uses Ethereum Keccak-256, not standardized SHA3-256', () => {
@@ -77,6 +84,9 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.equal(second.addedLogs, 0);
     assert.equal(second.totalLogs, 1);
     assert.equal(logCalls, 1);
+    await assert.rejects(syncObserver({
+      rpcUrl: 'http://rpc.test', bootstrap: { ...bootstrap(), finality: { mode: 'depth', depth: 1 } }, statePath, fetchImpl: rpc,
+    }), /bootstrap fingerprint differs/);
     hashAtTwo = hash('d');
     await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }), /reorg detected/);
     const rebuilt = await rebuildObserver({
