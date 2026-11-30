@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { verifyAndWriteBootstrap, validateBootstrapCandidate } from './verify-network-bootstrap.mjs';
@@ -67,6 +67,7 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
     assert.match(result.verification.endpointIndependence, /out of band/);
     assert.deepEqual(JSON.parse(await readFile(outputPath, 'utf8')), result);
     await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /EEXIST/);
+    assert.deepEqual(await readdir(directory), ['bootstrap.json']);
     const dryRunPath = join(directory, 'dry-run.json');
     const dryRun = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath: dryRunPath, dryRun: true, fetchImpl });
     assert.equal(dryRun.verification.contractChecks.length, 11);

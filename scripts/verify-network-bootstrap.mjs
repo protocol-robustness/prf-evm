@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
-import { open, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { link, open, readFile, rm, unlink } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { keccak256Hex } from './network-observer.mjs';
 
 const ROOT = /^sha256:[0-9a-f]{64}$/;
@@ -14,6 +16,26 @@ const REQUIRED_ROLES = [
 
 function requireRoot(value, label) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
+}
+
+async function writeExclusiveAtomic(outputPath, contents) {
+  const temporaryPath = join(dirname(outputPath), `.${basename(outputPath)}.${randomUUID()}.tmp`);
+  const handle = await open(temporaryPath, 'wx', 0o644);
+  try {
+    await handle.writeFile(contents);
+    await handle.sync();
+  } catch (error) {
+    await handle.close();
+    await rm(temporaryPath, { force: true });
+    throw error;
+  }
+  await handle.close();
+  try {
+    // Hard-link creation is atomic and fails if the destination already exists.
+    await link(temporaryPath, outputPath);
+  } finally {
+    await unlink(temporaryPath).catch(() => {});
+  }
 }
 
 export function validateBootstrapCandidate(candidate) {
@@ -121,15 +143,7 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
     },
   };
   if (!dryRun) {
-    const handle = await open(outputPath, 'wx', 0o644);
-    try {
-      await handle.writeFile(`${JSON.stringify(bootstrap, null, 2)}\n`);
-      await handle.sync();
-    } catch (error) {
-      await handle.close();
-      throw error;
-    }
-    await handle.close();
+    await writeExclusiveAtomic(outputPath, `${JSON.stringify(bootstrap, null, 2)}\n`);
   }
   return bootstrap;
 }

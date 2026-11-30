@@ -27,11 +27,11 @@ PRF_EVM_RPC_URL=https://sepolia.base.example \
 ```
 
 It verifies `eth_chainId`, the pinned genesis block hash, and every deployed
-runtime bytecode Keccak-256 hash, then writes the public bootstrap with exclusive
-create semantics. `candidate.json` is operator input; output is only a verified
-chain/deployment observation plus operator-asserted endpoint metadata. The
-tool cannot establish actual replication, operator independence, policy
-authorization, or availability. No candidate or public bootstrap is checked in
+runtime bytecode Keccak-256 hash, then atomically creates the public bootstrap
+without replacing an existing destination. `candidate.json` is operator input;
+output is only a verified chain/deployment observation plus operator-asserted
+endpoint metadata. The tool cannot establish actual replication, operator
+independence, policy authorization, or availability. No candidate or public bootstrap is checked in
 because there is no approved Base Sepolia deployment or authorized set of
 operator inputs.
 
