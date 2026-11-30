@@ -7,14 +7,18 @@ verified Base Sepolia deployment and bootstrap, two
 storage operators and two head-source operators with distinct identity and
 independence groups, two independent node receipts with identical
 state/event/checkpoint roots, complete finalized event ranges, fresh-client
-artifact retrieval for every artifact from two distinct configured replicas
-while both origin and primary storage are offline, all mandatory negative-test
+artifact-manifest verification against the trusted bootstrap, and retrieval of
+every manifest artifact from two distinct configured replicas while both origin
+and primary storage are offline, all mandatory negative-test
 receipts, and a valid reviewer
 signature from an identity distinct from the implementer and node operators.
 It also requires explicit no-real-funds and no-production-acceptance claims.
 
 The returned `qualified-testnet-pilot` receipt is emitted only when the supplied
-deployment, node, evidence, and reviewer verifiers all validate their inputs.
+deployment, node, evidence, artifact-manifest, and reviewer verifiers all
+validate their inputs. The artifact-manifest verifier must establish that the
+complete root list is committed by the trusted bootstrap; the gate checks that
+every listed root has two replica receipts and rejects unlisted roots.
 The reviewer verifier must reconstruct the canonical full-bundle bytes, check
 that they match `qualificationRoot`, and verify the reviewer signature over
 that root. The helper does not implement those cryptographic or operational verifiers.

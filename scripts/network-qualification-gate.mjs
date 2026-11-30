@@ -31,8 +31,8 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   if (!/^[0-9a-f]{40}$/.test(bundle.sourcePins?.evmCommit ?? '') || !/^[0-9a-f]{40}$/.test(bundle.sourcePins?.prfCommit ?? '')) throw new Error('EVM and PRF source commits must be pinned');
   if (bundle.realFunds !== false || bundle.productionSecurityAcceptance !== false) throw new Error('pilot must use no real funds and must not claim production security acceptance');
   requireRoot(bundle.bootstrapRoot, 'bootstrapRoot');
-  if (typeof verifiers?.verifyDeployment !== 'function' || typeof verifiers?.verifyNode !== 'function' || typeof verifiers?.verifyEvidence !== 'function' || typeof verifiers?.verifyReviewerSignature !== 'function') {
-    throw new Error('independent deployment, node, evidence, and reviewer verifiers are required');
+  if (typeof verifiers?.verifyDeployment !== 'function' || typeof verifiers?.verifyNode !== 'function' || typeof verifiers?.verifyEvidence !== 'function' || typeof verifiers?.verifyArtifactManifest !== 'function' || typeof verifiers?.verifyReviewerSignature !== 'function') {
+    throw new Error('independent deployment, node, evidence, artifact-manifest, and reviewer verifiers are required');
   }
   if (!(await verifiers.verifyDeployment(bundle.deployment, bundle.bootstrapRoot))) throw new Error('deployment receipt verifier rejected the deployment');
   const configuredOperators = new Set([bundle.implementerIdentity]);
@@ -68,12 +68,23 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (new Set(bundle.nodes.map((node) => node[field])).size !== 1) throw new Error(`independent nodes disagree on ${field}`);
   }
   if (!Array.isArray(bundle.artifactRetrievals) || bundle.artifactRetrievals.length < 2) throw new Error('two fresh-client artifact retrieval receipts are required');
+  const artifactManifest = bundle.artifactManifest;
+  requireRoot(artifactManifest?.manifestRoot, 'artifactManifest.manifestRoot');
+  if (!Array.isArray(artifactManifest.artifactRoots) || artifactManifest.artifactRoots.length === 0) throw new Error('artifact manifest must pin a non-empty root list');
+  const manifestArtifactRoots = new Set();
+  for (const root of artifactManifest.artifactRoots) {
+    requireRoot(root, 'artifactManifest.artifactRoots[]');
+    if (manifestArtifactRoots.has(root)) throw new Error('artifact manifest roots must be unique');
+    manifestArtifactRoots.add(root);
+  }
+  if (!(await verifiers.verifyArtifactManifest(artifactManifest, bundle.bootstrapRoot))) throw new Error('artifact manifest is not complete and pinned by the trusted bootstrap');
   const retrievalNodes = new Set();
   const retrievalNodesByArtifact = new Map();
   const retrievalReceiptRoots = new Set();
   for (const receipt of bundle.artifactRetrievals) {
     requireRoot(receipt.receiptRoot, 'artifactRetrieval.receiptRoot');
     requireRoot(receipt.artifactRoot, 'artifactRetrieval.artifactRoot');
+    if (!manifestArtifactRoots.has(receipt.artifactRoot)) throw new Error('artifact retrieval references a root outside the pinned manifest');
     if (retrievalReceiptRoots.has(receipt.receiptRoot)) throw new Error('artifact retrieval receipt roots must be unique');
     retrievalReceiptRoots.add(receipt.receiptRoot);
     if (!receipt.nodeIdentity || receipt.freshClient !== true || receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('fresh-client artifact retrieval must be tested with the origin and primary storage offline');
@@ -84,7 +95,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     retrievalNodesByArtifact.set(receipt.artifactRoot, artifactNodes);
   }
   if (retrievalNodes.size < 2) throw new Error('fresh-client retrievals must succeed from two replica nodes');
-  if ([...retrievalNodesByArtifact.values()].some((nodes) => nodes.size < 2)) throw new Error('each artifact must be retrieved from two distinct replica nodes');
+  if ([...manifestArtifactRoots].some((root) => (retrievalNodesByArtifact.get(root)?.size ?? 0) < 2)) throw new Error('each manifest artifact must be retrieved from two distinct replica nodes');
   const storageOperatorIds = new Set(bundle.storageOperators.map(({ identity }) => identity));
   if ([...retrievalNodes].some((identity) => !storageOperatorIds.has(identity))) throw new Error('artifact retrieval came from an unconfigured storage operator');
   for (const claim of ['originOffline', 'primaryStorageOffline', 'deploymentPreflightApproval']) {
@@ -117,6 +128,8 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     qualificationRoot: bundle.qualificationRoot,
     freezeRoot: bundle.freezeRoot,
     bootstrapRoot: bundle.bootstrapRoot,
+    artifactManifestRoot: artifactManifest.manifestRoot,
+    artifactRoots: [...manifestArtifactRoots],
     chainId: bundle.deployment.chainId,
     genesisBlockHash: bundle.deployment.genesisBlockHash.toLowerCase(),
     stateRoot: bundle.nodes[0].stateRoot,

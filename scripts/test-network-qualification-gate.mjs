@@ -13,6 +13,7 @@ function bundle() {
     implementerIdentity: 'implementation-operator',
     sourcePins: { evmCommit: 'a'.repeat(40), prfCommit: 'b'.repeat(40) },
     bootstrapRoot: root(1),
+    artifactManifest: { manifestRoot: root(19), artifactRoots: [root(15)] },
     storageOperators: [
       { identity: 'storage-a', independenceGroup: 'storage-operator-a' },
       { identity: 'storage-b', independenceGroup: 'storage-operator-b' },
@@ -45,6 +46,7 @@ const verifiers = {
   verifyDeployment: async () => true,
   verifyNode: async () => true,
   verifyEvidence: async () => true,
+  verifyArtifactManifest: async () => true,
   verifyReviewerSignature: async (reviewer, payload, qualificationRoot) => reviewer.identity === 'independent-reviewer' && payload.freezeRoot === QUALIFICATION_FREEZE_ROOT && qualificationRoot === payload.qualificationRoot,
 };
 
@@ -76,8 +78,12 @@ test('qualification fails on missing outage evidence or a mandatory negative tes
 
 test('qualification requires every artifact to be retrieved from two distinct replicas', async () => {
   const incomplete = bundle();
-  incomplete.artifactRetrievals.push({ ...incomplete.artifactRetrievals[0], receiptRoot: root(17), artifactRoot: root(99) });
-  await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /each artifact must be retrieved from two distinct replica nodes/);
+  incomplete.artifactManifest.artifactRoots.push(root(99));
+  await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /each manifest artifact must be retrieved from two distinct replica nodes/);
+  const unlisted = bundle();
+  unlisted.artifactRetrievals[1].artifactRoot = root(99);
+  await assert.rejects(qualifyNetworkPilot(unlisted, verifiers), /outside the pinned manifest/);
+  await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyArtifactManifest: async () => false }), /artifact manifest is not complete and pinned/);
 });
 
 test('qualification fails when independent review is not actually independent or valid', async () => {
