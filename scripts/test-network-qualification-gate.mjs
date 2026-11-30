@@ -13,6 +13,14 @@ function bundle() {
     implementerIdentity: 'implementation-operator',
     sourcePins: { evmCommit: 'a'.repeat(40), prfCommit: 'b'.repeat(40) },
     bootstrapRoot: root(1),
+    storageOperators: [
+      { identity: 'storage-a', independenceGroup: 'storage-operator-a' },
+      { identity: 'storage-b', independenceGroup: 'storage-operator-b' },
+    ],
+    headSources: [
+      { identity: 'source-a', independenceGroup: 'source-operator-a' },
+      { identity: 'source-b', independenceGroup: 'source-operator-b' },
+    ],
     deployment: {
       chainId: '84532', genesisBlockHash: hex('1'), prfGenesisRoot: root(2),
       contracts: [{ role: 'checkpoint', address: `0x${'a'.repeat(40)}`, runtimeCodeHash: hex('2') }],
@@ -22,8 +30,8 @@ function bundle() {
       { identity: 'node-b', independenceGroup: 'operator-b', trustedGenesisRoot: root(2), stateRoot: root(3), eventManifestRoot: root(4), checkpointRoot: root(5), eventRangeReceiptRoot: root(8), completeFinalizedRange: true, reconstructionReceiptRoot: root(9) },
     ],
     artifactRetrievals: [
-      { receiptRoot: root(10), originOffline: true, primaryStorageOffline: true },
-      { receiptRoot: root(11), originOffline: true, primaryStorageOffline: true },
+      { receiptRoot: root(10), artifactRoot: root(15), nodeIdentity: 'storage-a', freshClient: true, originOffline: true, primaryStorageOffline: true },
+      { receiptRoot: root(11), artifactRoot: root(16), nodeIdentity: 'storage-b', freshClient: true, originOffline: true, primaryStorageOffline: true },
     ],
     operationalEvidence: { originOffline: root(12), primaryStorageOffline: root(13), deploymentPreflightApproval: root(14) },
     negativeTests: REQUIRED_NEGATIVE_TESTS.map((name, i) => ({ name, result: 'passed', receiptRoot: root(20 + i) })),
@@ -69,5 +77,7 @@ test('qualification fails on missing outage evidence or a mandatory negative tes
 test('qualification fails when independent review is not actually independent or valid', async () => {
   const sameOperator = bundle(); sameOperator.independentReviewer.identity = sameOperator.implementerIdentity;
   await assert.rejects(qualifyNetworkPilot(sameOperator, verifiers), /separate identity/);
+  const storageOperator = bundle(); storageOperator.independentReviewer.identity = 'storage-a';
+  await assert.rejects(qualifyNetworkPilot(storageOperator, verifiers), /separate identity/);
   await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyReviewerSignature: async () => false }), /reviewer signature verification failed/);
 });

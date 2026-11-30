@@ -18,7 +18,7 @@ No reviewer signature or Base Sepolia deployment receipt is present here.
 | PRO-234, Day 5 receipts | Receipt composition/applicability helper preserves dissent/challenges and requires injected PRF and evidence verifiers | Structural rules tested with doubles. No production callback integration, independent signature/eligibility/evidence reconstruction, or approved canonical hash for the draft applicability artifact. Incomplete. |
 | PRO-235, Day 5 bootstrap | Base Sepolia candidate validation, RPC genesis/runtime-code preflight, public bootstrap writer, stateless raw-transaction relay, and retry tests | Source tooling present. No authorized candidate, addresses, deployed code, source/storage operators, actual preflight, public bootstrap, or keeper service. Incomplete. |
 | PRO-236, Day 6 vertical slice | Synthetic Foundry flow combines registry, operations, accepted/rejected/pending states, V1 allocator, policy successor, and checkpoint | One local test process; admission/policy/checkpoint mocks, synthetic event/state roots, one-member authority, and no researcher ratification. Two-node exact reconstruction not demonstrated. Incomplete. |
-| PRO-237, Day 7 qualification | Targeted negatives cover checkpoint domain/sequence/conflicts/signers, registry owner/stale revision, operation policy/expiry, retrieval tamper/missing bytes, observer restart/reorg, and applicability invalidation structure | No independent reviewer, independently trusted public genesis, second node, primary-origin/storage outage, Base Sepolia observation, or immutable pilot qualification receipt. Incomplete; fail-closed disposition. |
+| PRO-237, Day 7 qualification | Targeted negatives cover checkpoint domain/sequence/conflicts/signers, registry owner/stale revision, operation policy/expiry, retrieval tamper/missing bytes, observer restart/reorg, and applicability invalidation structure. A fail-closed qualification gate now requires the full pinned bundle, two replica receipts, all negative-test roots, and an independent signature over the bundle root. | No independent reviewer, independently trusted public genesis, second node, primary-origin/storage outage, Base Sepolia observation, or immutable pilot qualification receipt. Incomplete; fail-closed disposition. |
 
 ## Commands run for this inventory
 
@@ -30,6 +30,7 @@ pnpm network-observer:test
 pnpm research-receipts:test
 pnpm network-deployment:test
 pnpm network-vertical-slice:test
+pnpm network-qualification:test
 forge test --match-path test/PrfNetworkCheckpoint.t.sol
 forge test --match-path test/PrfOperations.t.sol
 forge test --match-path test/PrfRegistry.t.sol

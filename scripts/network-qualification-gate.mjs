@@ -35,6 +35,18 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     throw new Error('independent deployment, node, evidence, and reviewer verifiers are required');
   }
   if (!(await verifiers.verifyDeployment(bundle.deployment, bundle.bootstrapRoot))) throw new Error('deployment receipt verifier rejected the deployment');
+  const configuredOperators = new Set([bundle.implementerIdentity]);
+  for (const [label, operators] of [['storage', bundle.storageOperators], ['head-source', bundle.headSources]]) {
+    if (!Array.isArray(operators) || operators.length < 2) throw new Error(`two configured ${label} operators are required`);
+    const identities = new Set();
+    const groups = new Set();
+    for (const operator of operators) {
+      if (!operator.identity || !operator.independenceGroup || identities.has(operator.identity) || groups.has(operator.independenceGroup)) throw new Error(`${label} operators need distinct identities and independence groups`);
+      identities.add(operator.identity);
+      groups.add(operator.independenceGroup);
+      configuredOperators.add(operator.identity);
+    }
+  }
   if (!Array.isArray(bundle.nodes) || bundle.nodes.length < 2) throw new Error('two independent node reconstruction receipts are required');
   const nodeIds = new Set();
   const groups = new Set();
@@ -50,16 +62,23 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (!(await verifiers.verifyNode(node, bundle.bootstrapRoot))) throw new Error(`node receipt rejected for ${node.identity}`);
     nodeIds.add(node.identity);
     groups.add(node.independenceGroup);
+    configuredOperators.add(node.identity);
   }
   for (const field of ['stateRoot', 'eventManifestRoot', 'checkpointRoot']) {
     if (new Set(bundle.nodes.map((node) => node[field])).size !== 1) throw new Error(`independent nodes disagree on ${field}`);
   }
   if (!Array.isArray(bundle.artifactRetrievals) || bundle.artifactRetrievals.length < 2) throw new Error('two fresh-client artifact retrieval receipts are required');
+  const retrievalNodes = new Set();
   for (const receipt of bundle.artifactRetrievals) {
     requireRoot(receipt.receiptRoot, 'artifactRetrieval.receiptRoot');
-    if (receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('artifact retrieval must be tested with the origin and primary storage offline');
+    requireRoot(receipt.artifactRoot, 'artifactRetrieval.artifactRoot');
+    if (!receipt.nodeIdentity || receipt.freshClient !== true || receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('fresh-client artifact retrieval must be tested with the origin and primary storage offline');
     if (!(await verifiers.verifyEvidence(receipt.receiptRoot, 'artifact-retrieval'))) throw new Error('artifact retrieval evidence was rejected');
+    retrievalNodes.add(receipt.nodeIdentity);
   }
+  if (retrievalNodes.size < 2) throw new Error('fresh-client retrievals must succeed from two replica nodes');
+  const storageOperatorIds = new Set(bundle.storageOperators.map(({ identity }) => identity));
+  if ([...retrievalNodes].some((identity) => !storageOperatorIds.has(identity))) throw new Error('artifact retrieval came from an unconfigured storage operator');
   for (const claim of ['originOffline', 'primaryStorageOffline', 'deploymentPreflightApproval']) {
     const root = bundle.operationalEvidence?.[claim];
     requireRoot(root, `operationalEvidence.${claim}`);
@@ -77,7 +96,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   if (missingTests.length) throw new Error(`missing mandatory negative tests: ${missingTests.join(', ')}`);
 
   const reviewer = bundle.independentReviewer;
-  if (!reviewer?.identity || !reviewer.signingKeyId || !reviewer.signature || reviewer.identity === bundle.implementerIdentity || nodeIds.has(reviewer.identity)) {
+  if (!reviewer?.identity || !reviewer.signingKeyId || !reviewer.signature || configuredOperators.has(reviewer.identity)) {
     throw new Error('reviewer must be a separate identity from implementer and node operators');
   }
   const { signature: _signature, ...reviewerWithoutSignature } = reviewer;

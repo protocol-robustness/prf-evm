@@ -4,8 +4,10 @@
 `prf/network-pilot-qualification.v1` bundle. It requires the current frozen
 specification root and an exact `qualificationRoot` over the complete bundle, a
 verified Base Sepolia deployment and bootstrap, two
-independent node receipts with identical state/event/checkpoint roots, complete
-finalized event ranges, artifact retrieval while both origin and primary
+storage operators and two head-source operators with distinct identity and
+independence groups, two independent node receipts with identical
+state/event/checkpoint roots, complete finalized event ranges, fresh-client
+artifact retrieval from two configured replicas while both origin and primary
 storage are offline, all mandatory negative-test receipts, and a valid reviewer
 signature from an identity distinct from the implementer and node operators.
 It also requires explicit no-real-funds and no-production-acceptance claims.
