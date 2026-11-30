@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { keccak256Hex, normalizeLogs, syncObserver, validateBootstrap } from './network-observer.mjs';
+
+const hash = (char) => `0x${char.repeat(64)}`;
+const address = `0x${'a'.repeat(40)}`;
+const runtimeCodeHash = '0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d';
+const log = (index) => ({
+  address,
+  topics: [`0x${'1'.repeat(64)}`],
+  data: '0x1234',
+  blockNumber: '0x2',
+  transactionIndex: '0x0',
+  logIndex: `0x${index.toString(16)}`,
+  transactionHash: hash('b'),
+  blockHash: hash('c'),
+  removed: false,
+});
+
+const bootstrap = () => ({
+  schema: 'prf/network-observer-bootstrap.v1',
+  chainId: '84532',
+  genesisBlockHash: hash('1'),
+  startBlock: 1,
+  chunkSize: 2,
+  finality: { mode: 'tag', tag: 'finalized' },
+  contracts: [{ role: 'operations', address, runtimeCodeHash }],
+});
+
+test('bootstrap requires finality, chain genesis, and pinned contract code', () => {
+  assert.equal(validateBootstrap(bootstrap()).chainId, '84532');
+  assert.throws(() => validateBootstrap({ ...bootstrap(), finality: { mode: 'latest' } }), /finality mode/);
+  assert.throws(() => validateBootstrap({ ...bootstrap(), contracts: [] }), /at least one event contract/);
+});
+
+test('runtime code hashing uses Ethereum Keccak-256, not standardized SHA3-256', () => {
+  assert.equal(keccak256Hex('0x'), '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+  assert.equal(keccak256Hex('0x6000'), runtimeCodeHash);
+});
+
+test('normalizes logs into deterministic EVM order and collapses exact duplicates', () => {
+  const contracts = new Map([[address, 'operations']]);
+  const ordered = normalizeLogs([log(1), log(0), log(0)], contracts, 2n, 2n);
+  assert.deepEqual(ordered.map((entry) => entry.logIndex), ['0x0', '0x1']);
+  assert.throws(() => normalizeLogs([{ ...log(0), removed: true }], contracts, 2n, 2n), /removed log/);
+  assert.throws(() => normalizeLogs([log(0)], contracts, 3n, 3n), /outside the requested range/);
+});
+
+test('sync persists finalized event ranges and restart resumes without duplicates', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'prf-observer-'));
+  const statePath = join(folder, 'observer-state.json');
+  let logCalls = 0;
+  let hashAtTwo = hash('c');
+  const rpc = async (_url, request) => {
+    const { method, params } = JSON.parse(request.body);
+    let result;
+    if (method === 'eth_chainId') result = '0x14a34'; // 84532
+    else if (method === 'eth_getCode') result = '0x6000';
+    else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0), log(0)]; }
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2') };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo };
+    else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x2', hash: hashAtTwo };
+    else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: 1, result }) };
+  };
+  try {
+    const first = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });
+    assert.deepEqual({ added: first.addedLogs, total: first.totalLogs, cursor: first.cursor.number }, { added: 1, total: 1, cursor: 2 });
+    const persisted = JSON.parse(await readFile(statePath, 'utf8'));
+    assert.equal(persisted.logs.length, 1);
+    assert.match(persisted.lastSync.completeness, /independent witness reconstruction required/);
+    const second = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });
+    assert.equal(second.addedLogs, 0);
+    assert.equal(second.totalLogs, 1);
+    assert.equal(logCalls, 1);
+    hashAtTwo = hash('d');
+    await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }), /reorg detected/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});

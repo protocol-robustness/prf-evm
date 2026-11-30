@@ -1,0 +1,63 @@
+# PRF EVM observer v1
+
+The first observer implementation is a finalized raw-log range ingester. It is
+not a canonical state replayer, checkpoint signer, or complete-history proof.
+It is useful for collecting deterministic EVM inputs that an independent PRF
+replayer can verify.
+
+## Trusted bootstrap
+
+The operator supplies a `prf/network-observer-bootstrap.v1` JSON file with:
+
+```json
+{
+  "schema": "prf/network-observer-bootstrap.v1",
+  "chainId": "84532",
+  "genesisBlockHash": "0x<64 hex digits>",
+  "startBlock": 1,
+  "chunkSize": 500,
+  "finality": { "mode": "tag", "tag": "finalized" },
+  "contracts": [
+    { "role": "operations", "address": "0x<40 hex digits>", "runtimeCodeHash": "0x<64 hex digits>" }
+  ]
+}
+```
+
+For a network without a usable `finalized` or `safe` RPC tag, configure a
+positive confirmation depth. The bootstrap's chain ID, genesis hash, event
+start block, finality rule, contract addresses, and Ethereum Keccak-256 runtime
+code hashes are checked before ingestion. It must be obtained from independently
+trusted public deployment evidence; this repository does not publish a pilot
+bootstrap because no approved deployment exists.
+
+## Run and state
+
+```sh
+PRF_EVM_RPC_URL=https://rpc.example \
+  node scripts/network-observer.mjs bootstrap.json observer-state.json
+node --test scripts/test-network-observer.mjs
+```
+
+The observer scans every pinned contract address over contiguous finalized
+block ranges, retains full raw logs, rejects removed/out-of-range/unpinned logs,
+orders by block, transaction, and log index, deduplicates exact repeats, checks
+each log's block hash, and atomically replaces its state file with the event
+range and cursor together. A restart validates chain genesis, deployment code,
+and the cursor block hash before continuing. A cursor reorg fails closed and
+requires replay from the trusted bootstrap; it does not silently roll back or
+rewrite history. The state includes an explicit
+`rpc-asserted; independent witness reconstruction required` completeness label.
+
+## Limits and remaining PRO-233 work
+
+An RPC endpoint can omit logs while returning a self-consistent block hash. The
+observer does not prove log completeness from receipts, verify the PRF event
+manifest, decode registry/operation/ratification events into canonical state,
+replay policy and membership from trusted predecessors, or emit certified
+checkpoints. The pinned PRF Clojure checkpoint verifier and PRO-94 head
+observation adapter remain the canonical replay and observation components;
+they are in a separate repository and are not vendored or modified here. A
+fresh second observer must independently reconstruct the same state, manifest,
+and checkpoint roots from public bootstrap before the pilot can claim sync
+qualification. Until that is implemented and run, this observer's output is
+collection evidence only and must not be treated as an accepted head.
