@@ -67,6 +67,24 @@ test('rejects tampered bytes, wrong length, and a CID for different bytes', () =
   assert.ok(result.failures.includes('CID multihash does not map to retrieved bytes'));
 });
 
+test('rejects non-canonical overlong CID varints', () => {
+  const bytes = Buffer.from('canonical bytes');
+  const artifact = artifactFor(bytes);
+  const overlongCid = base32(Buffer.from([
+    0x81, 0x00, 0x55, 0x12, 0x20,
+    ...createHash('sha256').update(bytes).digest(),
+  ]));
+  const result = verifyArtifactBytes({
+    expectedArtifactRoot: artifact.artifactRoot,
+    expectedCid: overlongCid,
+    expectedByteLength: bytes.length,
+    expectedByteDigest: artifact.byteDigest,
+    bytes,
+  });
+  assert.equal(result.verified, false);
+  assert.match(result.failures.join(' '), /non-canonical CID varint/);
+});
+
 test('retrieval receipt records an observation and fails closed on missing response', () => {
   const artifact = artifactFor(Buffer.from('artifact'));
   const receipt = makeRetrievalReceipt({

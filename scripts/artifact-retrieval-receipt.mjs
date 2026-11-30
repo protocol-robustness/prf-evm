@@ -26,13 +26,18 @@ function decodeBase32Cid(cid) {
 }
 
 function readVarint(bytes, offset) {
-  let value = 0;
-  let shift = 0;
-  for (let i = offset; i < bytes.length && shift <= 49; i += 1) {
+  let value = 0n;
+  let shift = 0n;
+  for (let i = offset; i < bytes.length && shift <= 63n; i += 1) {
     const byte = bytes[i];
-    value += (byte & 0x7f) * (2 ** shift);
-    if ((byte & 0x80) === 0) return { value, offset: i + 1 };
-    shift += 7;
+    value |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      const length = i + 1 - offset;
+      if (length > 1 && value < (1n << BigInt(7 * (length - 1)))) throw new Error('non-canonical CID varint');
+      if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('CID varint exceeds the supported safe integer range');
+      return { value: Number(value), offset: i + 1 };
+    }
+    shift += 7n;
   }
   throw new Error('truncated or oversized CID varint');
 }

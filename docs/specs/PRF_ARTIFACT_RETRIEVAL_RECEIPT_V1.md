@@ -8,7 +8,8 @@ The initial EVM pilot helper supports **raw CIDv1 blocks** only: CIDv1 base32,
 raw codec (`0x55`), and sha2-256 multihash. For this profile, `artifactRoot` and
 `byteDigest` are lowercase hex SHA-256 digests of the exact retrieved block
 bytes, and `byteLength` is their byte count. The verifier independently checks
-all four values (root, CID multihash, digest, and length). Directory CIDs,
+all four values (root, CID multihash, digest, and length), and rejects
+non-canonical overlong CID varints. Directory CIDs,
 UnixFS files, CAR archives, and recursive DAG-closure proofs are not supported
 by this helper and must not be represented as verified by it.
 
