@@ -1,0 +1,42 @@
+# PRF network foundation self-qualification inventory
+
+This is the implementer's pre-review evidence map, not an independent
+qualification. The freeze package (`PRF_NETWORK_FOUNDATION_V1.md` and its
+matrix) remains bound to
+`sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d`.
+No reviewer signature or Base Sepolia deployment receipt is present here.
+
+| Linear item | Local implementation evidence | Self-review result |
+|---|---|---|
+| PRO-227, Day 1 freeze | Frozen spec/matrix and reproducible root; Linear issue remains unclosable without an authenticated agent setup | Authoring complete; independent signature and Linear closeout outstanding. |
+| PRO-228, Day 2 registry | `PrfRegistry`, interface, shared Clojure/Solidity root vector, and registry tests | Local implementation and vector checks present. |
+| PRO-229, Day 3 operations | `PrfOperations`, policy evaluator interface, lifecycle tests, and shared operation/disposition roots | Local implementation and cross-language vectors present. |
+| PRO-230, Day 3–4 checkpoint | Canonical checkpoint codec/certificate/conflict contract, PRF root vector, and frozen schema alignment | Local implementation and targeted contract tests present; it still requires independent replay and signer qualification. |
+| PRO-231, Day 4 availability | Raw CIDv1 block byte/CID verifier and retrieval receipt helper | Missing UnixFS/CAR DAG closure, signed node identities, two independently hosted nodes, origin-offline retrieval, retention, and deployed corruption/missing tests. Incomplete. |
+| PRO-232, Day 4 adapters | Admission now depends on `IPrfConfigurationExecutor`; the existing Sew executor remains covered; interface-only executor tests cover genesis/configuration/epoch/registry rejection | Local migration and compatibility tests present. Runtime code hash changes. Compiler storage-layout output was unavailable, so source declarations support the immutable-slot statement. |
+| PRO-233, Day 4–5 observer | Finalized raw log ingestion, block/code/genesis checks, ordered dedupe, atomic cursor, reorg fail-closed behavior, and bounded loopback read API | Local transport tests present. No PRF event completeness proof, event decoding/replay, policy reconstruction, checkpoint coordinator, or separately hosted witness replay. Incomplete. |
+| PRO-234, Day 5 receipts | Receipt composition/applicability helper preserves dissent/challenges and requires injected PRF and evidence verifiers | Structural rules tested with doubles. No production callback integration, independent signature/eligibility/evidence reconstruction, or approved canonical hash for the draft applicability artifact. Incomplete. |
+| PRO-235, Day 5 bootstrap | Base Sepolia candidate validation, RPC genesis/runtime-code preflight, public bootstrap writer, stateless raw-transaction relay, and retry tests | Source tooling present. No authorized candidate, addresses, deployed code, source/storage operators, actual preflight, public bootstrap, or keeper service. Incomplete. |
+| PRO-236, Day 6 vertical slice | Synthetic Foundry flow combines registry, operations, accepted/rejected/pending states, V1 allocator, policy successor, and checkpoint | One local test process; admission/policy/checkpoint mocks, synthetic event/state roots, one-member authority, and no researcher ratification. Two-node exact reconstruction not demonstrated. Incomplete. |
+| PRO-237, Day 7 qualification | Targeted negatives cover checkpoint domain/sequence/conflicts/signers, registry owner/stale revision, operation policy/expiry, retrieval tamper/missing bytes, observer restart/reorg, and applicability invalidation structure | No independent reviewer, independently trusted public genesis, second node, primary-origin/storage outage, Base Sepolia observation, or immutable pilot qualification receipt. Incomplete; fail-closed disposition. |
+
+## Commands run for this inventory
+
+Local targeted suites are exposed as:
+
+```sh
+pnpm availability:test
+pnpm network-observer:test
+pnpm research-receipts:test
+pnpm network-deployment:test
+pnpm network-vertical-slice:test
+forge test --match-path test/PrfNetworkCheckpoint.t.sol
+forge test --match-path test/PrfOperations.t.sol
+forge test --match-path test/PrfRegistry.t.sol
+forge test --match-path test/PrfStatementAdmission.t.sol
+```
+
+Passing these commands establishes local test results only. It does not make
+the external deployment, availability, event completeness, two-node replay,
+policy-owner review, or independent qualification requirements true. No Linear
+status was changed. All commits remain local; nothing was pushed.

@@ -1,8 +1,8 @@
 # Network foundation deployment readiness
 
-Status: PRO-235 source inventory only; bootstrap and deployment tooling remain
-blocked by the PRO-227 implementation gate and missing approved deployment
-inputs. This is not a deployment plan approval or a public bootstrap manifest.
+Status: PRO-235 source-only preflight, bootstrap validation, and signed-transaction
+relay tooling exists. No approved deployment inputs or public Base Sepolia
+bootstrap exist. This is not deployment plan approval.
 
 ## Current evidence
 
@@ -13,7 +13,7 @@ inputs. This is not a deployment plan approval or a public bootstrap manifest.
 | Base Sepolia contracts | No foundation contracts or Base Sepolia address set in `deployables/`, `dist-deployables/`, `evidence/`, `config/`, or `script/` | No deployed genesis, registry, operation, checkpoint, authority, or verifier address/code observation is pinned here. |
 | Network bootstrap | No public foundation bootstrap manifest found | Chain genesis/finality, initial policy/membership, source identities and verified contract references are not pinned. |
 | Artifact storage | No IPFS Cluster endpoint/operator/replication receipts found in this repository | The required two-node availability profile has no deployment evidence. |
-| Keeper/relay | Existing scripts are application-specific local deployment/forensic workflows | No foundation keeper exists. Direct operation submission must remain available without one. |
+| Keeper/relay | `scripts/signed-transaction-relay.mjs` relays an already-signed transaction idempotently | No autonomous keeper or deployed relay service exists. The helper holds no keys and makes no decisions; direct operation submission remains available. |
 
 ## Required inputs before a public bootstrap can be emitted
 
@@ -35,8 +35,9 @@ separate approved preflight specified by PRO-235 and PRO-237.
 
 ## Current disposition
 
-No public deployment or keeper was created. The source evidence supports only a
-local pilot. Work can resume after the PRO-227 reviewer signs the current freeze
-root, implementation and test evidence exists, two independent artifact
-operators and endpoints are named, and the authorized Base Sepolia operator
-approves preflight. No mainnet or real-custody deployment is in scope.
+No public deployment or autonomous keeper was created. Source implementation
+and local qualification have proceeded while independent freeze review is
+pending. The external pilot still requires the PRO-227 reviewer to sign the
+current freeze root, two independent artifact operators/endpoints, a complete
+public bootstrap, and approved Base Sepolia preflight by its authorized
+operator. No mainnet or real-custody deployment is in scope.
