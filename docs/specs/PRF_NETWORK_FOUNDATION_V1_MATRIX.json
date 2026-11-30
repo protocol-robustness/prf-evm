@@ -98,6 +98,23 @@
     },
     {
       "name": "IPrfNetworkCheckpoint",
+      "checkpointFields": [
+        "networkGenesisRoot",
+        "predecessorRoot",
+        "eventManifestRoot",
+        "dagStateRoot",
+        "policyRoot",
+        "membershipRoot",
+        "resultingPolicyRoot",
+        "resultingMembershipRoot",
+        "frontierRoots[]",
+        "epoch",
+        "resultingEpoch",
+        "sequence",
+        "eventCount",
+        "proposerId",
+        "claimedTime"
+      ],
       "methods": [
         "propose(Checkpoint,signatures)",
         "checkpoint(checkpointRoot)",
@@ -105,7 +122,7 @@
         "signerEndorsement(checkpointRoot,signer)"
       ],
       "events": [
-        "CheckpointCertified(checkpointRoot,predecessorRoot,sequence,epoch,eventManifestRoot,eventCount,dagStateRoot,frontierRoot,policyRoot,membershipRoot,resultingPolicyRoot,resultingMembershipRoot)",
+        "CheckpointCertified(checkpointRoot,predecessorRoot,sequence,epoch,eventManifestRoot,eventCount,dagStateRoot,frontierManifestRoot,policyRoot,membershipRoot,resultingPolicyRoot,resultingMembershipRoot)",
         "CheckpointConflict(predecessorRoot,firstRoot,competingRoot,sequence)"
       ],
       "storage": "certified checkpoint roots, predecessor/sequence, conflict roots, endorsement bitmap",
@@ -125,7 +142,7 @@
       "prf.checkpoint-event-manifest.v1",
       "prf.checkpoint-certificate.v1"
     ],
-    "encoding": "pinned PRF canonical JSON/EDN; reject non-canonical and unknown fields",
+    "encoding": "pinned PRF canonical typed binary; reject non-canonical and unknown fields",
     "signatureEnvelope": "EIP-712 authenticates exact PRF root; does not replace PRF root",
     "requiredVectors": [
       "wrong chain/genesis/contract/domain",
@@ -380,5 +397,5 @@
       "owner": "reviewer independent of implementation operator"
     }
   ],
-  "freezeRoot": "sha256:36ee46eab1fd314f38ee989a1431f1db99353dbe6987d4460bbb10db8a591c3c"
+  "freezeRoot": "sha256:58b7bdce449f01f6306a69aec5f87b2af1fefd6431177fd495025506b02453ed"
 }

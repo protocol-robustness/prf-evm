@@ -90,10 +90,13 @@ nonce)` cannot create another effect. Disposition is write-once and requires
 authorization under the pinned policy. Expiry is permissionless after its bound.
 No generic callback, custody, token transfer, or arbitrary execution exists.
 
-`IPrfNetworkCheckpoint.Checkpoint`: `bytes32 networkGenesisRoot,
-predecessorRoot, eventManifestRoot, dagStateRoot, frontierRoot, policyRoot,
-membershipRoot, resultingPolicyRoot, resultingMembershipRoot; uint64 epoch,
-sequence, eventCount`. Functions: `propose(Checkpoint, signatures) returns
+`IPrfNetworkCheckpoint.Checkpoint` mirrors the complete PRF
+`network-checkpoint.v1` body: `bytes32 networkGenesisRoot, predecessorRoot,
+eventManifestRoot, dagStateRoot, policyRoot, membershipRoot,
+resultingPolicyRoot, resultingMembershipRoot; bytes32[] frontierRoots; uint64
+epoch, resultingEpoch, sequence, eventCount; string proposerId, claimedTime`.
+Zero `predecessorRoot` represents nil only for the trusted sequence-zero
+bootstrap; empty `claimedTime` represents nil. `propose(Checkpoint, signatures) returns
 checkpointRoot`, `checkpoint(checkpointRoot)`, `canonicalHead() returns (root,
 sequence)`, `signerEndorsement(checkpointRoot, signer)`. Events:
 `CheckpointCertified(checkpointRoot indexed, predecessorRoot indexed, sequence
@@ -102,7 +105,9 @@ policyRoot, membershipRoot, resultingPolicyRoot, resultingMembershipRoot)` and
 `CheckpointConflict(predecessorRoot indexed, firstRoot indexed, competingRoot
 indexed, sequence)`.
 
-The checkpoint root is the PRF `network-checkpoint.v1` SHA-256 root. EIP-712
+The checkpoint root is the PRF `network-checkpoint.v1` SHA-256 root over the
+exact canonical body, including every sorted frontier root and proposer ID.
+EIP-712
 endorsement domain binds schema, chain ID, verifying contract, and genesis; its
 struct binds exact root, sequence, epoch, predecessor, policy, and membership.
 Signer set and threshold come from predecessor snapshots. Duplicate signers,
