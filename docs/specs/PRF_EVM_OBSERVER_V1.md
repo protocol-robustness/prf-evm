@@ -36,6 +36,7 @@ bootstrap because no approved deployment exists.
 PRF_EVM_RPC_URL=https://rpc.example \
   node scripts/network-observer.mjs bootstrap.json observer-state.json
 node --test scripts/test-network-observer.mjs
+node --test scripts/test-network-observer-api.mjs
 ```
 
 The observer scans every pinned contract address over contiguous finalized
@@ -47,6 +48,19 @@ and the cursor block hash before continuing. A cursor reorg fails closed and
 requires replay from the trusted bootstrap; it does not silently roll back or
 rewrite history. The state includes an explicit
 `rpc-asserted; independent witness reconstruction required` completeness label.
+
+Serve the resulting read-only state locally:
+
+```sh
+node scripts/network-observer-api.mjs observer-state.json
+curl http://127.0.0.1:8787/head
+curl 'http://127.0.0.1:8787/events?fromBlock=1&toBlock=500'
+```
+
+The API binds to loopback by default, serves only persisted data, bounds event
+queries by the finalized cursor, and labels every head/range `not-established`
+for acceptance. Binding it to a public interface is an operator decision and
+requires a separately secured transport.
 
 ## Limits and remaining PRO-233 work
 
