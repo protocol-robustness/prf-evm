@@ -49,6 +49,13 @@ requires replay from the trusted bootstrap; it does not silently roll back or
 rewrite history. The state includes an explicit
 `rpc-asserted; independent witness reconstruction required` completeness label.
 
+To rebuild after a detected cursor reorg, pass `--rebuild`. The observer first
+rechecks the configured RPC identity, moves the old state file to a unique
+`.reorg-<timestamp>` archive, then replays from the configured bootstrap anchor.
+The archived history is retained for investigation and is not merged into the
+replacement. Rebuild is a new collection run, not proof that either history is
+complete.
+
 Serve the resulting read-only state locally:
 
 ```sh

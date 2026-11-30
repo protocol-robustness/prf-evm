@@ -241,11 +241,25 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   return { cursor: nextState.cursor, addedLogs: added.length, totalLogs: nextState.logs.length, statePath };
 }
 
+export async function rebuildObserver({ rpcUrl, bootstrap, statePath, fetchImpl = fetch, now = () => new Date().toISOString() }) {
+  try {
+    return await syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl });
+  } catch (error) {
+    if (!/finalized cursor block changed; reorg detected/.test(error.message)) throw error;
+  }
+  const suffix = now().replace(/[^0-9TZ-]/g, '-');
+  const archivePath = `${statePath}.reorg-${suffix}`;
+  await rename(statePath, archivePath);
+  const result = await syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl });
+  return { ...result, rebuiltFromTrustedBootstrap: true, reorgArchivePath: archivePath };
+}
+
 async function main() {
-  const [bootstrapPath, statePath] = process.argv.slice(2);
-  if (!bootstrapPath || !statePath || !process.env.PRF_EVM_RPC_URL) throw new Error('usage: PRF_EVM_RPC_URL=... node scripts/network-observer.mjs <bootstrap.json> <state.json>');
+  const [bootstrapPath, statePath, ...flags] = process.argv.slice(2);
+  if (!bootstrapPath || !statePath || flags.some((flag) => flag !== '--rebuild') || !process.env.PRF_EVM_RPC_URL) throw new Error('usage: PRF_EVM_RPC_URL=... node scripts/network-observer.mjs <bootstrap.json> <state.json> [--rebuild]');
   const bootstrap = JSON.parse(await readFile(bootstrapPath, 'utf8'));
-  const result = await syncObserver({ rpcUrl: process.env.PRF_EVM_RPC_URL, bootstrap, statePath });
+  const sync = flags.includes('--rebuild') ? rebuildObserver : syncObserver;
+  const result = await sync({ rpcUrl: process.env.PRF_EVM_RPC_URL, bootstrap, statePath });
   console.log(JSON.stringify(result));
 }
 

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keccak256Hex, normalizeLogs, syncObserver, validateBootstrap } from './network-observer.mjs';
+import { keccak256Hex, normalizeLogs, rebuildObserver, syncObserver, validateBootstrap } from './network-observer.mjs';
 
 const hash = (char) => `0x${char.repeat(64)}`;
 const address = `0x${'a'.repeat(40)}`;
 const runtimeCodeHash = '0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d';
-const log = (index) => ({
+const log = (index, blockHash = hash('c')) => ({
   address,
   topics: [`0x${'1'.repeat(64)}`],
   data: '0x1234',
@@ -16,7 +16,7 @@ const log = (index) => ({
   transactionIndex: '0x0',
   logIndex: `0x${index.toString(16)}`,
   transactionHash: hash('b'),
-  blockHash: hash('c'),
+  blockHash,
   removed: false,
 });
 
@@ -59,7 +59,7 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     let result;
     if (method === 'eth_chainId') result = '0x14a34'; // 84532
     else if (method === 'eth_getCode') result = '0x6000';
-    else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0), log(0)]; }
+    else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0, hashAtTwo), log(0, hashAtTwo)]; }
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2') };
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo };
@@ -79,6 +79,14 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.equal(logCalls, 1);
     hashAtTwo = hash('d');
     await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }), /reorg detected/);
+    const rebuilt = await rebuildObserver({
+      rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc,
+      now: () => '2026-11-30T01:02:03.000Z',
+    });
+    assert.equal(rebuilt.rebuiltFromTrustedBootstrap, true);
+    assert.equal(rebuilt.addedLogs, 1);
+    assert.equal(JSON.parse(await readFile(rebuilt.reorgArchivePath, 'utf8')).cursor.hash, hash('c'));
+    assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hash('d'));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
