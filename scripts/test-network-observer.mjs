@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bootstrapFingerprint, keccak256Hex, normalizeLogs, rebuildObserver, syncObserver, validateBootstrap } from './network-observer.mjs';
@@ -41,6 +41,29 @@ test('bootstrap fingerprint is key-order independent and binds observer configur
   const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
   assert.equal(bootstrapFingerprint(value), bootstrapFingerprint(reordered));
   assert.notEqual(bootstrapFingerprint(value), bootstrapFingerprint({ ...value, chunkSize: value.chunkSize + 1 }));
+});
+
+test('restart rejects a persisted cursor before the configured bootstrap anchor', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'prf-observer-anchor-'));
+  const statePath = join(folder, 'observer-state.json');
+  const config = { ...bootstrap(), startBlock: 2 };
+  await writeFile(statePath, JSON.stringify({
+    schema: 'prf/network-observer-state.v1', chainId: config.chainId,
+    genesisBlockHash: config.genesisBlockHash, bootstrapFingerprint: bootstrapFingerprint(config),
+    cursor: { number: 0, hash: hash('1') }, logs: [],
+  }));
+  const rpc = async (_url, request) => {
+    const { method, params } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { number: '0x0', hash: hash('1') }
+        : null;
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: 1, result }) };
+  };
+  try {
+    await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: config, statePath, fetchImpl: rpc }), /cursor precedes the trusted bootstrap anchor/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 test('runtime code hashing uses Ethereum Keccak-256, not standardized SHA3-256', () => {

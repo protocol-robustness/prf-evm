@@ -180,10 +180,11 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   if (state && (state.schema !== 'prf/network-observer-state.v1' || state.chainId !== String(bootstrap.chainId) || state.genesisBlockHash !== bootstrap.genesisBlockHash.toLowerCase())) throw new Error('persisted state is for a different chain or genesis');
   if (state && state.bootstrapFingerprint !== bootstrapFingerprint(bootstrap)) throw new Error('persisted state bootstrap fingerprint differs from trusted bootstrap');
   if (state && (!state.cursor || !Number.isSafeInteger(state.cursor.number) || state.cursor.number < 0 || !/^0x[0-9a-f]{64}$/.test(state.cursor.hash) || !Array.isArray(state.logs))) throw new Error('persisted observer state is malformed');
+  if (state && state.cursor.number < bootstrap.startBlock - 1) throw new Error('persisted cursor precedes the trusted bootstrap anchor');
 
   const contractsByAddress = new Map(bootstrap.contracts.map(({ address, role }) => [address.toLowerCase(), role]));
   if (state) {
-    const normalizedStateLogs = normalizeLogs(state.logs, contractsByAddress, 0n, BigInt(state.cursor.number));
+    const normalizedStateLogs = normalizeLogs(state.logs, contractsByAddress, BigInt(bootstrap.startBlock), BigInt(state.cursor.number));
     if (JSON.stringify(normalizedStateLogs) !== JSON.stringify(state.logs)) throw new Error('persisted observer logs are not canonical, unique, and ordered');
   }
   for (const contract of bootstrap.contracts) {

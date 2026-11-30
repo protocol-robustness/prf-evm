@@ -45,8 +45,10 @@ orders by block, transaction, and log index, deduplicates exact repeats, checks
 each log's block hash, and atomically replaces its state file with the event
 range and cursor together. The state records a canonical SHA-256 fingerprint
 of the complete trusted bootstrap. A restart requires the same bootstrap,
-validates the persisted log sequence, chain genesis, deployment code, and the
-cursor block hash before continuing. A cursor reorg fails closed and
+rejects a cursor before its configured start-block anchor, validates that stored
+logs stay in the configured range and remain ordered/unique, then checks chain
+genesis, deployment code, and the cursor block hash before continuing. A cursor
+reorg fails closed and
 requires replay from the trusted bootstrap; it does not silently roll back or
 rewrite history. The state includes an explicit
 `rpc-asserted; independent witness reconstruction required` completeness label.
