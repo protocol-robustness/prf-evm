@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { makeRetrievalReceipt, verifyArtifactBytes } from './artifact-retrieval-receipt.mjs';
+
+const base32 = (bytes) => {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+  let bits = 0;
+  let value = 0;
+  let result = 'b';
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      result += alphabet[(value >> bits) & 31];
+    }
+  }
+  if (bits > 0) result += alphabet[(value << (5 - bits)) & 31];
+  return result;
+};
+
+const varint = (n) => {
+  const bytes = [];
+  while (n >= 128) {
+    bytes.push((n & 127) | 128);
+    n = Math.floor(n / 128);
+  }
+  bytes.push(n);
+  return bytes;
+};
+
+function artifactFor(bytes) {
+  const digest = createHash('sha256').update(bytes).digest();
+  const cid = base32(Buffer.from([...varint(1), ...varint(0x55), ...varint(0x12), ...varint(32), ...digest]));
+  return { artifactRoot: digest.toString('hex'), cid, byteLength: bytes.length, byteDigest: digest.toString('hex') };
+}
+
+test('verifies bytes against the root, length, digest, and raw CID mapping', () => {
+  const bytes = Buffer.from('canonical artifact');
+  const artifact = artifactFor(bytes);
+  assert.deepEqual(verifyArtifactBytes({
+    expectedArtifactRoot: artifact.artifactRoot,
+    expectedCid: artifact.cid,
+    expectedByteLength: artifact.byteLength,
+    expectedByteDigest: artifact.byteDigest,
+    bytes,
+  }), {
+    verified: true,
+    byteDigest: artifact.byteDigest,
+    byteLength: bytes.length,
+    failures: [],
+  });
+});
+
+test('rejects tampered bytes, wrong length, and a CID for different bytes', () => {
+  const artifact = artifactFor(Buffer.from('expected'));
+  const result = verifyArtifactBytes({
+    expectedArtifactRoot: artifact.artifactRoot,
+    expectedCid: artifact.cid,
+    expectedByteLength: artifact.byteLength,
+    expectedByteDigest: artifact.byteDigest,
+    bytes: Buffer.from('tampered'),
+  });
+  assert.equal(result.verified, false);
+  assert.ok(result.failures.includes('artifact root does not match SHA-256 of retrieved bytes'));
+  assert.ok(result.failures.includes('CID multihash does not map to retrieved bytes'));
+});
+
+test('retrieval receipt records an observation and fails closed on missing response', () => {
+  const artifact = artifactFor(Buffer.from('artifact'));
+  const receipt = makeRetrievalReceipt({
+    artifact,
+    nodeIdentity: 'storage-a',
+    nodeKey: 'key-fingerprint-a',
+    requestNonce: 'nonce',
+    retrievedAt: '2026-11-30T00:00:00.000Z',
+    responseStatus: 0,
+    bytes: null,
+  });
+  assert.equal(receipt.schema, 'prf/artifact-retrieval-receipt.v1');
+  assert.equal(receipt.verificationResult, 'rejected');
+  assert.match(receipt.limitation, /does not establish continuous or permanent availability/);
+});

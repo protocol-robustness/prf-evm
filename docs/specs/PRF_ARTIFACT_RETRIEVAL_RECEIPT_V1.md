@@ -1,0 +1,44 @@
+# PRF artifact retrieval receipt v1
+
+`prf/artifact-retrieval-receipt.v1` records one client's retrieval observation.
+It does not assert continuous or permanent availability and it does not provide
+slashing evidence.
+
+The initial EVM pilot helper supports **raw CIDv1 blocks** only: CIDv1 base32,
+raw codec (`0x55`), and sha2-256 multihash. For this profile, `artifactRoot` and
+`byteDigest` are lowercase hex SHA-256 digests of the exact retrieved block
+bytes, and `byteLength` is their byte count. The verifier independently checks
+all four values (root, CID multihash, digest, and length). Directory CIDs,
+UnixFS files, CAR archives, and recursive DAG-closure proofs are not supported
+by this helper and must not be represented as verified by it.
+
+Run the client from a host that is not the artifact origin. Give it the pinned
+manifest and one descriptor per independently administered IPFS API:
+
+```sh
+node scripts/artifact-retrieval-receipt.mjs \
+  manifest.json retrieval-receipts.json \
+  https://node-a.example,operator-a,key-fingerprint-a \
+  https://node-b.example,operator-b,key-fingerprint-b
+```
+
+The helper calls each node's Kubo `/api/v0/cat` endpoint once per artifact,
+records an independent nonce and retrieval time, and writes receipts with
+exclusive-create semantics. The command exits nonzero if any retrieval is
+missing or fails byte/CID verification. Do not expose unauthenticated Kubo APIs
+to the public internet; place them behind operator-controlled authenticated
+access. Node identity and key fingerprint are supplied by the operator and are
+not cryptographically authenticated by this helper. Receipts are observations,
+not node-signed attestations.
+
+## Current pilot evidence status
+
+No IPFS Cluster endpoint, two-host operator inventory, retention configuration,
+or independent-host retrieval evidence is present in this repository. No
+fresh-client/origin-offline, corrupt-block, or missing-block test has been run
+against deployed nodes. The helper's unit checks establish local raw-block
+verification behavior only. PRO-231 therefore remains incomplete until an
+operator deploys at least two independently administered storage nodes, pins
+the complete manifest/DAG closure for the stated 90-day pilot retention window,
+and records fresh-client retrieval and negative-test receipts. No permanent
+availability claim is made.
