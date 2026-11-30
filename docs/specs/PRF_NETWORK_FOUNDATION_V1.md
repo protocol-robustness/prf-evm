@@ -100,12 +100,16 @@ bootstrap; empty `claimedTime` represents nil. `propose(Checkpoint, signatures) 
 checkpointRoot`, `checkpoint(checkpointRoot)`, `canonicalHead() returns (root,
 sequence)`, `signerEndorsement(checkpointRoot, signer)`. Events:
 `CheckpointCertified(checkpointRoot indexed, predecessorRoot indexed, sequence
-indexed, epoch, eventManifestRoot, eventCount, dagStateRoot, frontierRoot,
+indexed, epoch, eventManifestRoot, eventCount, dagStateRoot, frontierManifestRoot,
 policyRoot, membershipRoot, resultingPolicyRoot, resultingMembershipRoot)` and
 `CheckpointConflict(predecessorRoot indexed, firstRoot indexed, competingRoot
-indexed, sequence)`.
+indexed, sequence)`. `CheckpointConflictResolved(predecessorRoot indexed,
+selectedRoot indexed)` records explicit policy-authorized fork resolution.
+`authorizeAuthorityTransition` binds the outgoing policy authorization to the
+predecessor, event manifest, sequence, resulting epoch, policy, and membership
+roots; a transition is effective only after that checkpoint certifies.
 
-The checkpoint root is the PRF `network-checkpoint.v1` SHA-256 root over the
+The checkpoint root is the PRF `prf.network-checkpoint.v1` SHA-256 root over the
 exact canonical body, including every sorted frontier root and proposer ID.
 EIP-712
 endorsement domain binds schema, chain ID, verifying contract, and genesis; its

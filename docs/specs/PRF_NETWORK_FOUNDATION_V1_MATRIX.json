@@ -119,11 +119,16 @@
         "propose(Checkpoint,signatures)",
         "checkpoint(checkpointRoot)",
         "canonicalHead()",
-        "signerEndorsement(checkpointRoot,signer)"
+        "signerEndorsement(checkpointRoot,signer)",
+        "authorizeAuthorityTransition(predecessorRoot,eventManifestRoot,sequence,resultingEpoch,resultingPolicyRoot,resultingMembershipRoot,authorization)",
+        "resolveConflict(predecessorRoot,selectedRoot,authorization)",
+        "hasConflict(predecessorRoot)"
       ],
       "events": [
         "CheckpointCertified(checkpointRoot,predecessorRoot,sequence,epoch,eventManifestRoot,eventCount,dagStateRoot,frontierManifestRoot,policyRoot,membershipRoot,resultingPolicyRoot,resultingMembershipRoot)",
-        "CheckpointConflict(predecessorRoot,firstRoot,competingRoot,sequence)"
+        "CheckpointConflict(predecessorRoot,firstRoot,competingRoot,sequence)",
+        "AuthorityTransitionAuthorized(predecessorRoot,eventManifestRoot,sequence,resultingPolicyRoot,resultingMembershipRoot,resultingEpoch)",
+        "CheckpointConflictResolved(predecessorRoot,selectedRoot)"
       ],
       "storage": "certified checkpoint roots, predecessor/sequence, conflict roots, endorsement bitmap",
       "signingDomain": "EIP-712 schema, chainId, verifyingContract, networkGenesisRoot",
@@ -397,5 +402,5 @@
       "owner": "reviewer independent of implementation operator"
     }
   ],
-  "freezeRoot": "sha256:58b7bdce449f01f6306a69aec5f87b2af1fefd6431177fd495025506b02453ed"
+  "freezeRoot": "sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d"
 }
