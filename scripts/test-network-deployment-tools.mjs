@@ -12,11 +12,18 @@ const hash = (char) => `0x${char.repeat(64)}`;
 const codeHash = '0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d';
 
 function candidate() {
+  const dependencies = {
+    genesis: [], authorityAdapter: ['genesis'], configurationExecutor: ['genesis', 'authorityAdapter', 'verifierRegistry'],
+    verifierRegistry: [], statementAdmission: ['genesis', 'configurationExecutor', 'verifierRegistry'],
+    evidenceAnchor: ['genesis'], registry: ['genesis'], operationPolicy: ['genesis'],
+    operations: ['genesis', 'registry', 'operationPolicy'], checkpointAuthority: ['genesis'],
+    checkpoint: ['genesis', 'checkpointAuthority'],
+  };
   return {
     schema: 'prf/network-bootstrap-candidate.v1',
     network: { chainId: '84532', genesisBlockHash: hash('1'), startBlock: 100, chunkSize: 500, finality: { tag: 'finalized' } },
     prfGenesisRoot: root(1), initialPolicyRoot: root(2), initialMembershipRoot: root(3),
-    contracts: ['registry', 'operations', 'checkpoint'].map((role, i) => ({ role, address: `0x${String(i + 1).padStart(40, '0')}`, runtimeCodeHash: codeHash })),
+    contracts: Object.keys(dependencies).map((role, i) => ({ role, address: `0x${String(i + 1).padStart(40, '0')}`, runtimeCodeHash: codeHash, dependencies: dependencies[role] })),
     storage: { retentionDays: 90, nodes: [
       { url: 'https://storage-a.example', identity: 'storage-a', keyFingerprint: 'key-a', independenceGroup: 'operator-a' },
       { url: 'https://storage-b.example', identity: 'storage-b', keyFingerprint: 'key-b', independenceGroup: 'operator-b' },
@@ -35,6 +42,10 @@ test('bootstrap candidate requires Base Sepolia, pinned deployment, retention, a
   assert.throws(() => validateBootstrapCandidate(grouped), /distinct identities and independence groups/);
   const short = candidate(); short.storage.retentionDays = 30;
   assert.throws(() => validateBootstrapCandidate(short), /at least 90 days/);
+  const unresolved = candidate(); unresolved.contracts[1].dependencies.push('missing-contract');
+  assert.throws(() => validateBootstrapCandidate(unresolved), /unresolved dependency/);
+  const cyclic = candidate(); cyclic.contracts[0].dependencies.push('authorityAdapter');
+  assert.throws(() => validateBootstrapCandidate(cyclic), /dependency cycle/);
 });
 
 test('bootstrap output follows RPC verification and is create-only', async () => {
@@ -50,12 +61,16 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
   try {
     const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
     assert.equal(result.schema, 'prf/network-bootstrap.v1');
-    assert.equal(result.verification.contractChecks.length, 3);
+    assert.equal(result.verification.contractChecks.length, 11);
     assert.deepEqual(result.finality, { mode: 'tag', tag: 'finalized' });
     assert.equal(validateBootstrap(result), result);
     assert.match(result.verification.endpointIndependence, /out of band/);
     assert.deepEqual(JSON.parse(await readFile(outputPath, 'utf8')), result);
     await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /EEXIST/);
+    const dryRunPath = join(directory, 'dry-run.json');
+    const dryRun = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath: dryRunPath, dryRun: true, fetchImpl });
+    assert.equal(dryRun.verification.contractChecks.length, 11);
+    await assert.rejects(readFile(dryRunPath, 'utf8'), /ENOENT/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

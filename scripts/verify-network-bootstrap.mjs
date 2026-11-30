@@ -6,6 +6,11 @@ import { keccak256Hex } from './network-observer.mjs';
 const ROOT = /^sha256:[0-9a-f]{64}$/;
 const HASH = /^0x[0-9a-f]{64}$/i;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
+const REQUIRED_ROLES = [
+  'genesis', 'authorityAdapter', 'configurationExecutor', 'verifierRegistry',
+  'statementAdmission', 'evidenceAnchor', 'registry', 'operationPolicy',
+  'operations', 'checkpointAuthority', 'checkpoint',
+];
 
 function requireRoot(value, label) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
@@ -21,16 +26,31 @@ export function validateBootstrapCandidate(candidate) {
   requireRoot(candidate.prfGenesisRoot, 'prfGenesisRoot');
   requireRoot(candidate.initialPolicyRoot, 'initialPolicyRoot');
   requireRoot(candidate.initialMembershipRoot, 'initialMembershipRoot');
-  if (!Array.isArray(candidate.contracts) || candidate.contracts.length < 3) throw new Error('bootstrap needs pinned foundation contract references');
+  if (!Array.isArray(candidate.contracts) || candidate.contracts.length < REQUIRED_ROLES.length) throw new Error('bootstrap needs the full pinned foundation dependency closure');
   const contractAddresses = new Set();
   const contractRoles = new Set();
   for (const contract of candidate.contracts) {
-    if (!contract.role || !ADDRESS.test(contract.address ?? '') || !HASH.test(contract.runtimeCodeHash ?? '')) throw new Error('each contract needs a role, address, and runtime code hash');
+    if (!contract.role || !ADDRESS.test(contract.address ?? '') || !HASH.test(contract.runtimeCodeHash ?? '') || !Array.isArray(contract.dependencies)) throw new Error('each contract needs a role, address, runtime code hash, and dependency list');
     if (contractAddresses.has(contract.address.toLowerCase()) || contractRoles.has(contract.role)) throw new Error('contract roles and addresses must be unique');
     contractAddresses.add(contract.address.toLowerCase());
     contractRoles.add(contract.role);
   }
-  for (const role of ['registry', 'operations', 'checkpoint']) if (!contractRoles.has(role)) throw new Error(`missing required ${role} deployment`);
+  for (const role of REQUIRED_ROLES) if (!contractRoles.has(role)) throw new Error(`missing required ${role} deployment`);
+  const byRole = new Map(candidate.contracts.map((contract) => [contract.role, contract]));
+  for (const contract of candidate.contracts) {
+    for (const dependency of contract.dependencies) if (!byRole.has(dependency)) throw new Error(`${contract.role} has unresolved dependency ${dependency}`);
+  }
+  const visiting = new Set();
+  const visited = new Set();
+  const visit = (role) => {
+    if (visiting.has(role)) throw new Error(`deployment dependency cycle includes ${role}`);
+    if (visited.has(role)) return;
+    visiting.add(role);
+    for (const dependency of byRole.get(role).dependencies) visit(dependency);
+    visiting.delete(role);
+    visited.add(role);
+  };
+  for (const role of byRole.keys()) visit(role);
   if (!Array.isArray(candidate.storage?.nodes) || candidate.storage.nodes.length < 2) throw new Error('two storage operators are required');
   if (!Number.isSafeInteger(candidate.storage.retentionDays) || candidate.storage.retentionDays < 90) throw new Error('pilot artifact retention must be at least 90 days');
   if (!Array.isArray(candidate.headSources) || candidate.headSources.length < 2) throw new Error('two head observation sources are required');
@@ -50,8 +70,9 @@ export function validateBootstrapCandidate(candidate) {
   return candidate;
 }
 
-export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, fetchImpl = fetch, now = () => new Date().toISOString() }) {
+export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, dryRun = false, fetchImpl = fetch, now = () => new Date().toISOString() }) {
   validateBootstrapCandidate(candidate);
+  if (!dryRun && !outputPath) throw new Error('outputPath is required outside dry-run mode');
   let id = 0;
   const rpc = async (method, params) => {
     const response = await fetchImpl(rpcUrl, {
@@ -99,24 +120,27 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, f
       endpointIndependence: 'operator-asserted and must be confirmed out of band',
     },
   };
-  const handle = await open(outputPath, 'wx', 0o644);
-  try {
-    await handle.writeFile(`${JSON.stringify(bootstrap, null, 2)}\n`);
-    await handle.sync();
-  } catch (error) {
+  if (!dryRun) {
+    const handle = await open(outputPath, 'wx', 0o644);
+    try {
+      await handle.writeFile(`${JSON.stringify(bootstrap, null, 2)}\n`);
+      await handle.sync();
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
     await handle.close();
-    throw error;
   }
-  await handle.close();
   return bootstrap;
 }
 
 async function main() {
-  const [candidatePath, outputPath] = process.argv.slice(2);
-  if (!candidatePath || !outputPath || !process.env.PRF_EVM_RPC_URL) throw new Error('usage: PRF_EVM_RPC_URL=... node scripts/verify-network-bootstrap.mjs <candidate.json> <new-bootstrap.json>');
+  const [candidatePath, outputPath, ...flags] = process.argv.slice(2);
+  const dryRun = flags.includes('--dry-run');
+  if (!candidatePath || flags.some((flag) => flag !== '--dry-run') || (!dryRun && !outputPath) || !process.env.PRF_EVM_RPC_URL) throw new Error('usage: PRF_EVM_RPC_URL=... node scripts/verify-network-bootstrap.mjs <candidate.json> [new-bootstrap.json] [--dry-run]');
   const candidate = JSON.parse(await readFile(candidatePath, 'utf8'));
-  const result = await verifyAndWriteBootstrap({ candidate, rpcUrl: process.env.PRF_EVM_RPC_URL, outputPath });
-  console.log(JSON.stringify({ schema: result.schema, chainId: result.network.chainId, contractCount: result.verification.contractChecks.length, outputPath }));
+  const result = await verifyAndWriteBootstrap({ candidate, rpcUrl: process.env.PRF_EVM_RPC_URL, outputPath, dryRun });
+  console.log(JSON.stringify({ schema: result.schema, chainId: result.network.chainId, contractCount: result.verification.contractChecks.length, dryRun, outputPath: dryRun ? null : outputPath }));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((error) => { console.error(error.message); process.exitCode = 1; });

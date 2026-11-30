@@ -10,12 +10,18 @@ create addresses, hold signing keys, infer policy, or grant keeper authority.
 `prf/network-bootstrap-candidate.v1` JSON file and an RPC endpoint. The
 candidate must pin Base Sepolia chain ID `84532`, genesis block hash, finality
 rule, deployment start block, EVM and PRF source commit IDs, PRF genesis, initial
-policy and membership roots, runtime code hashes for the registry/operations/
-checkpoint deployments, at least two storage endpoints, at least two head
-sources, and 90-day artifact retention. Storage and head endpoints must use
-distinct operator identities and out-of-band independence groups.
+policy and membership roots, and runtime code hashes for the full foundation
+dependency closure: genesis, authority adapter, configuration executor,
+verifier registry, statement admission, evidence anchor, use-case registry,
+operation policy, operations, checkpoint authority, and checkpoint. It also
+requires at least two storage endpoints, at least two head sources, and 90-day
+artifact retention. Storage and head endpoints must use distinct operator
+identities and out-of-band independence groups.
 
 ```sh
+PRF_EVM_RPC_URL=https://sepolia.base.example \
+  node scripts/verify-network-bootstrap.mjs candidate.json --dry-run
+# Write a new public bootstrap after a clean successful preflight:
 PRF_EVM_RPC_URL=https://sepolia.base.example \
   node scripts/verify-network-bootstrap.mjs candidate.json public-bootstrap.json
 ```
