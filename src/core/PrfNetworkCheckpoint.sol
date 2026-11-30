@@ -49,6 +49,7 @@ contract PrfNetworkCheckpoint is ERC165, IPrfNetworkCheckpoint {
     mapping(bytes32 transitionRoot => bool) private _authorizedTransitions;
     bytes32 private _headRoot;
     uint64 private _headSequence;
+    uint256 private _activeConflictCount;
 
     constructor(
         IPrfChainInstanceGenesis genesis_,
@@ -147,8 +148,9 @@ contract PrfNetworkCheckpoint is ERC165, IPrfNetworkCheckpoint {
         } else if (first != checkpointRoot) {
             _conflictingSuccessors[candidate.predecessorRoot] = true;
             emit CheckpointConflict(candidate.predecessorRoot, first, checkpointRoot, candidate.sequence);
-            // Do not retain either arrival-order winner as the current head.
-            _headRoot = initialCheckpointRoot;
+            // Do not expose either arrival-order winner as the current head.
+            ++_activeConflictCount;
+            _headRoot = bytes32(0);
             _headSequence = 0;
         }
 
@@ -221,8 +223,14 @@ contract PrfNetworkCheckpoint is ERC165, IPrfNetworkCheckpoint {
         }
         _conflictingSuccessors[predecessorRoot] = false;
         _firstSuccessor[predecessorRoot] = selectedRoot;
-        _headRoot = selectedRoot;
-        _headSequence = _sequences[selectedRoot];
+        --_activeConflictCount;
+        if (_activeConflictCount == 0) {
+            _headRoot = selectedRoot;
+            _headSequence = _sequences[selectedRoot];
+        } else {
+            _headRoot = bytes32(0);
+            _headSequence = 0;
+        }
         emit CheckpointConflictResolved(predecessorRoot, selectedRoot);
     }
 
@@ -462,7 +470,9 @@ contract PrfNetworkCheckpoint is ERC165, IPrfNetworkCheckpoint {
     }
 
     function _frontierManifestRoot(bytes32[] calldata roots) private pure returns (bytes32) {
-        return sha256(abi.encodePacked("prf.checkpoint-frontier.v1", _frontierArray(roots)));
+        // Event-only checksum of the canonical vector encoding. It is not a
+        // separately named PRF artifact root or a source of checkpoint truth.
+        return sha256(_frontierArray(roots));
     }
 
     function _validateShape(Checkpoint calldata cp) private pure {

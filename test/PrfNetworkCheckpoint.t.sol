@@ -180,6 +180,17 @@ contract PrfNetworkCheckpointTest is Test {
         checkpoints.propose(cp, duplicate);
     }
 
+    function testSignatureFromAnotherChainDomainCannotBeReplayed() public {
+        IPrfNetworkCheckpoint.Checkpoint memory cp =
+            _candidate(1, INITIAL_CHECKPOINT, keccak256("cross-chain-signature"));
+        vm.chainId(31338);
+        bytes[] memory foreignSignatures = _twoSignatures(cp);
+        vm.chainId(31337);
+
+        vm.expectRevert();
+        checkpoints.propose(cp, foreignSignatures);
+    }
+
     function testCompetingCertificatesArePreservedUntilAuthorizedResolution() public {
         IPrfNetworkCheckpoint.Checkpoint memory first =
             _candidate(1, INITIAL_CHECKPOINT, keccak256("competing-state-a"));
@@ -193,7 +204,7 @@ contract PrfNetworkCheckpointTest is Test {
         assertEq(checkpoints.checkpoint(firstRoot).dagStateRoot, first.dagStateRoot);
         assertEq(checkpoints.checkpoint(secondRoot).dagStateRoot, second.dagStateRoot);
         (bytes32 head, uint64 sequence) = checkpoints.canonicalHead();
-        assertEq(head, INITIAL_CHECKPOINT);
+        assertEq(head, bytes32(0));
         assertEq(sequence, 0);
 
         bytes32 resolution =

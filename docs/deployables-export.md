@@ -58,6 +58,9 @@ architectural metadata only.
 | PublicPackedEntitlementRepresentationV1 | application | reference logical entitlement table |
 | CommittedImmutableEntitlementRepresentationV1 | application | immutable bytecode-backed production candidate for the same logical entitlement table |
 | PrfAssuredOperationConsumer | consumer | assured-operation consumer |
+| PrfNetworkCheckpoint | core | canonical policy-certified checkpoint transitions |
+| PrfOperations | core | permissionless operation submission and terminal disposition |
+| PrfRegistry | core | immutable definition publication and owner-governed revisions |
 | PrfRealizedAllocationVerifierAdapter | verifier | SP1 adapter (realized-allocation) |
 | PrfRealizedExecutionVerifierAdapter | verifier | SP1 adapter (realized-execution) |
 | PrfSourceBoundStatementVerifierAdapter | verifier | SP1 adapter (source-bound) |
@@ -81,7 +84,9 @@ tarballs are preserved under `evidence/retired-v1-shortfall/` as historical
 reproducibility material and are not operational deployment inputs.
 `config/implementation-dispositions.json` is authoritative for these
 implementation support states and is checked during export and packaging.
-Bundle 0.4.3 is the current disposition-validated bundle.
+Bundle 0.5.0 includes the PRF network foundation contracts; the new checkpoint
+contract requires independently pinned genesis and authority inputs and does
+not qualify event replay by itself.
 
 ## Manifest schema
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "packageName": "@protocol-robustness/prf-evm-deployables",
-  "bundleVersion": "0.4.3",
+  "bundleVersion": "0.5.0",
   "buildArtifactSource": "forge",
   "buildProfile": "default",
   "entries": [
@@ -89,6 +89,22 @@
       "notes": "Neutral local PRF authority adapter; synthetic bootstrap authority only."
     },
     {
+      "artifactName": "PrfNetworkCheckpoint",
+      "contractName": "PrfNetworkCheckpoint",
+      "sourcePath": "src/core/PrfNetworkCheckpoint.sol",
+      "scopeHint": "prf",
+      "category": "core",
+      "notes": "Canonical policy-certified checkpoint transitions; requires externally pinned genesis, authority evaluator, and independent replay."
+    },
+    {
+      "artifactName": "PrfOperations",
+      "contractName": "PrfOperations",
+      "sourcePath": "src/core/PrfOperations.sol",
+      "scopeHint": "prf",
+      "category": "core",
+      "notes": "Canonical operation submission and policy-authorized disposition; no generic execution or custody."
+    },
+    {
       "artifactName": "PrfRealizedAllocationVerifierAdapter",
       "contractName": "PrfRealizedAllocationVerifierAdapter",
       "sourcePath": "src/verification/adapters/PrfRealizedAllocationVerifierAdapter.sol",
@@ -115,6 +131,14 @@
         "registryInterface": "IPrfVerifierRegistry",
         "admissionInterface": "IPrfStatementAdmission"
       }
+    },
+    {
+      "artifactName": "PrfRegistry",
+      "contractName": "PrfRegistry",
+      "sourcePath": "src/core/PrfRegistry.sol",
+      "scopeHint": "prf",
+      "category": "core",
+      "notes": "Permissionless immutable definition publication with owner-governed canonical revisions."
     },
     {
       "artifactName": "PrfSourceBoundEntitlementVerifierAdapterV1",
