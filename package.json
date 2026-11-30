@@ -20,7 +20,10 @@
     "gate-e-entitlement:witness": "bash scripts/prepare-gate-e-entitlement-witness.sh",
     "gate-e-entitlement:fixture": "node scripts/adapt-gate-e-entitlement-fixture.mjs",
     "bounded-profile:test": "node --test scripts/test-bounded-successor-profile.mjs",
-    "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate"
+    "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate",
+    "availability:test": "node --test scripts/test-artifact-retrieval-receipt.mjs",
+    "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs",
+    "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
