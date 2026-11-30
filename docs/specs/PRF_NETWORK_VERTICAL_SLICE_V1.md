@@ -18,7 +18,9 @@ the owner selects the successor definition.
 
 This is contract integration coverage, not the PRO-236 two-node qualification:
 
-- admission is supplied by a test double; no SP1 proof is admitted;
+- the real `PrfStatementAdmission` contract, verifier registry, configuration
+  binding, and realized-execution adapter are exercised, but the SP1 verifier is
+  a no-op test double and does not perform cryptographic proof verification;
 - the operation authorization evaluator and checkpoint authority are test
   doubles; checkpoint quorum is one member and gives no BFT claim;
 - allocation, event-manifest, and DAG-state roots are synthetic local values,

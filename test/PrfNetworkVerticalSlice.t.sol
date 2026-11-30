@@ -10,7 +10,13 @@ import {IPrfStatementAdmission} from "../src/interfaces/IPrfStatementAdmission.s
 import {IPrfCheckpointTransitionAuthorizer} from "../src/interfaces/IPrfCheckpointTransitionAuthorizer.sol";
 import {IPrfChainInstanceGenesis} from "../src/interfaces/IPrfChainInstanceGenesis.sol";
 import {IPrfOperationPolicyEvaluator} from "../src/interfaces/IPrfOperationPolicyEvaluator.sol";
+import {IPrfConfigurationExecutor} from "../src/interfaces/IPrfConfigurationExecutor.sol";
+import {IPrfVerifierRegistry} from "../src/interfaces/IPrfVerifierRegistry.sol";
 import {IPrfNetworkCheckpoint} from "../src/interfaces/IPrfNetworkCheckpoint.sol";
+import {PrfChainInstanceGenesis} from "../src/core/PrfChainInstanceGenesis.sol";
+import {PrfLocalAuthorityAdapter} from "../src/core/PrfLocalAuthorityAdapter.sol";
+import {PrfVerifierRegistry} from "../src/core/PrfVerifierRegistry.sol";
+import {PrfStatementAdmission} from "../src/core/PrfStatementAdmission.sol";
 import {PrfRegistry} from "../src/core/PrfRegistry.sol";
 import {PrfOperations} from "../src/core/PrfOperations.sol";
 import {PrfNetworkCheckpoint} from "../src/core/PrfNetworkCheckpoint.sol";
@@ -20,48 +26,35 @@ import {
 } from "../src/verification/adapters/PrfRealizedExecutionVerifierAdapter.sol";
 import {ISP1Verifier} from "../src/verification/interfaces/ISP1Verifier.sol";
 
-contract VerticalSliceGenesis {
-    bytes32 public constant chainInstanceGenesisRoot = keccak256("synthetic-vertical-slice-genesis-v1");
-
-    function isSealedState() external pure returns (bool) {
-        return true;
-    }
-
-    function executionChainId() external view returns (uint256) {
-        return block.chainid;
-    }
-}
-
 contract VerticalSliceVerifier is ISP1Verifier {
     function verifyProof(bytes32, bytes calldata, bytes calldata) external pure override {}
 }
 
-contract VerticalSliceAdmission is IPrfStatementAdmission {
-    bytes32 public constant override protocolGenesisRoot = keccak256("synthetic-protocol-genesis");
+contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
     bytes32 public immutable override chainInstanceGenesisRoot;
-    bytes32 public constant override expectedConfigurationRoot = keccak256("synthetic-configuration");
-    uint64 public constant override expectedConfigurationEpoch = 0;
-    uint256 public constant override admittedCount = 1;
-    mapping(bytes32 => AdmissionReceipt) private _receipts;
+    bytes32 public immutable override currentConfigurationRoot;
+    bytes32 public immutable override currentVerifierRegistryRoot;
+    uint64 public immutable override currentEpoch;
 
-    constructor(bytes32 genesisRoot_) {
+    constructor(bytes32 genesisRoot_, bytes32 configurationRoot_, bytes32 registryRoot_, uint64 epoch_) {
         chainInstanceGenesisRoot = genesisRoot_;
+        currentConfigurationRoot = configurationRoot_;
+        currentVerifierRegistryRoot = registryRoot_;
+        currentEpoch = epoch_;
     }
 
-    function setReceipt(bytes32 receiptId, AdmissionReceipt calldata receipt) external {
-        _receipts[receiptId] = receipt;
+    function consumedDecisionRoots(bytes32) external pure override returns (bool) {
+        return false;
     }
 
-    function admissionReceipt(bytes32 receiptId) external view override returns (AdmissionReceipt memory) {
-        return _receipts[receiptId];
-    }
-
-    function admitStatement(bytes32, bytes32, bytes calldata, bytes calldata) external pure override returns (bytes32) {
-        return bytes32(0);
-    }
+    function applyConfiguration(bytes32, bytes32, bytes32, uint64, uint8, bytes32, bytes32[] calldata)
+        external
+        pure
+        override
+    {}
 
     function supportsInterface(bytes4 interfaceId) external pure override returns (bool) {
-        return interfaceId == type(IPrfStatementAdmission).interfaceId || interfaceId == 0x01ffc9a7;
+        return interfaceId == type(IPrfConfigurationExecutor).interfaceId || interfaceId == 0x01ffc9a7;
     }
 }
 
@@ -134,7 +127,21 @@ contract VerticalSliceAdmission is IPrfStatementAdmission {
         );
 
         function test_SyntheticProRataOperationAndCheckpointVerticalSlice() public {
-            VerticalSliceGenesis genesis = new VerticalSliceGenesis();
+            bytes32 protocolGenesis = keccak256("synthetic-protocol-genesis");
+            bytes32 authorityState = keccak256("synthetic-authority-state");
+            bytes32 chainGenesisRoot = keccak256("synthetic-vertical-slice-genesis-v1");
+            PrfLocalAuthorityAdapter authority =
+                new PrfLocalAuthorityAdapter(protocolGenesis, address(this), authorityState);
+            PrfChainInstanceGenesis genesis = new PrfChainInstanceGenesis(
+                protocolGenesis,
+                block.chainid,
+                block.chainid,
+                address(authority),
+                authorityState,
+                CONFIGURATION,
+                address(this)
+            );
+            genesis.sealGenesis(chainGenesisRoot, address(genesis).codehash, address(authority).codehash);
             PrfRegistry registry = new PrfRegistry();
             IPrfRegistry.Definition memory definition_ = IPrfRegistry.Definition({
                 scopeId: SCOPE,
@@ -228,7 +235,61 @@ contract VerticalSliceAdmission is IPrfStatementAdmission {
             PrfRealizedExecutionVerifierAdapter adapter = new PrfRealizedExecutionVerifierAdapter(
                 ISP1Verifier(address(verifier)), keccak256("synthetic-vkey"), sha256("synthetic-elf")
             );
-            VerticalSliceAdmission admission = new VerticalSliceAdmission(genesis.chainInstanceGenesisRoot());
+            PrfVerifierRegistry verifierRegistry = new PrfVerifierRegistry(address(this));
+            bytes32 verifierId = keccak256("realized-allocation-execution.v1");
+            bytes32 verifierVKey = adapter.programVKey();
+            bytes32 elfSha256 = adapter.programElfSha256();
+            string memory programId = "synthetic-realized-allocation-proof.v1";
+            bytes32 statementSchema = adapter.statementSchemaVersion();
+            bytes32 publicValuesSchema = adapter.publicValuesSchema();
+            bytes32[] memory verifierIds = new bytes32[](1);
+            address[] memory verifierAdapters = new address[](1);
+            bytes32[] memory verifierVKeys = new bytes32[](1);
+            bytes32[] memory verifierElfHashes = new bytes32[](1);
+            string[] memory verifierProgramIds = new string[](1);
+            bytes32[] memory verifierSchemas = new bytes32[](1);
+            bytes32[] memory verifierPublicValuesSchemas = new bytes32[](1);
+            bool[] memory verifierActives = new bool[](1);
+            verifierIds[0] = verifierId;
+            verifierAdapters[0] = address(adapter);
+            verifierVKeys[0] = verifierVKey;
+            verifierElfHashes[0] = elfSha256;
+            verifierProgramIds[0] = programId;
+            verifierSchemas[0] = statementSchema;
+            verifierPublicValuesSchemas[0] = publicValuesSchema;
+            verifierActives[0] = true;
+            bytes32 verifierRoot = verifierRegistry.computeCanonicalRoot(
+                verifierIds,
+                verifierAdapters,
+                verifierVKeys,
+                verifierElfHashes,
+                verifierProgramIds,
+                verifierSchemas,
+                verifierPublicValuesSchemas,
+                verifierActives
+            );
+            verifierRegistry.registerVerifier(
+                verifierRoot,
+                verifierId,
+                address(adapter),
+                verifierVKey,
+                elfSha256,
+                programId,
+                statementSchema,
+                publicValuesSchema
+            );
+            verifierRegistry.sealRegistry(verifierRoot);
+            VerticalSliceConfigurationExecutor configurationExecutor =
+                new VerticalSliceConfigurationExecutor(
+                genesis.chainInstanceGenesisRoot(), CONFIGURATION, verifierRoot, 0
+            );
+            PrfStatementAdmission admission = new PrfStatementAdmission(
+                IPrfChainInstanceGenesis(address(genesis)),
+                IPrfConfigurationExecutor(address(configurationExecutor)),
+                verifierRegistry,
+                CONFIGURATION,
+                0
+            );
             ProductionProRataAllocatorV1 allocator =
                 new ProductionProRataAllocatorV1(IPrfStatementAdmission(address(admission)), address(this));
             uint256 availableAmount = 100;
@@ -258,26 +319,8 @@ contract VerticalSliceAdmission is IPrfStatementAdmission {
                 availableAmount,
                 0
             );
-            bytes32 receiptId = keccak256("synthetic-admission-receipt");
-            admission.setReceipt(
-                receiptId,
-                IPrfStatementAdmission.AdmissionReceipt({
-                    exists: true,
-                    protocolGenesisRoot: admission.protocolGenesisRoot(),
-                    chainInstanceGenesisRoot: genesis.chainInstanceGenesisRoot(),
-                    configurationRoot: CONFIGURATION,
-                    configurationEpoch: 0,
-                    verifierRegistryRoot: keccak256("synthetic-verifier-registry"),
-                    verifierId: keccak256("synthetic-realized-allocation-verifier"),
-                    verifierAdapter: address(adapter),
-                    programVKey: adapter.programVKey(),
-                    programElfSha256: adapter.programElfSha256(),
-                    statementSchemaVersionHash: adapter.statementSchemaVersion(),
-                    publicValuesSchema: adapter.publicValuesSchema(),
-                    statementRoot: STATEMENT,
-                    publicValuesDigest: sha256(publicValues)
-                })
-            );
+            bytes32 receiptId = admission.admitStatement(verifierId, STATEMENT, "synthetic-proof", publicValues);
+            assertEq(admission.admittedCount(), 1);
             allocator.create(operationId, STATEMENT, CONFIGURATION, 0, token, availableAmount, address(0xDEAD));
             token.mint(address(this), availableAmount);
             token.approve(address(allocator), availableAmount);
