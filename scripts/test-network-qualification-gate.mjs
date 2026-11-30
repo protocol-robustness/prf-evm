@@ -31,7 +31,7 @@ function bundle() {
     ],
     artifactRetrievals: [
       { receiptRoot: root(10), artifactRoot: root(15), nodeIdentity: 'storage-a', freshClient: true, originOffline: true, primaryStorageOffline: true },
-      { receiptRoot: root(11), artifactRoot: root(16), nodeIdentity: 'storage-b', freshClient: true, originOffline: true, primaryStorageOffline: true },
+      { receiptRoot: root(11), artifactRoot: root(15), nodeIdentity: 'storage-b', freshClient: true, originOffline: true, primaryStorageOffline: true },
     ],
     operationalEvidence: { originOffline: root(12), primaryStorageOffline: root(13), deploymentPreflightApproval: root(14) },
     negativeTests: REQUIRED_NEGATIVE_TESTS.map((name, i) => ({ name, result: 'passed', receiptRoot: root(20 + i) })),
@@ -72,6 +72,12 @@ test('qualification fails on missing outage evidence or a mandatory negative tes
   await assert.rejects(qualifyNetworkPilot(onlineOrigin, verifiers), /origin and primary storage offline/);
   const missingNegative = bundle(); missingNegative.negativeTests.pop();
   await assert.rejects(qualifyNetworkPilot(missingNegative, verifiers), /missing mandatory negative tests/);
+});
+
+test('qualification requires every artifact to be retrieved from two distinct replicas', async () => {
+  const incomplete = bundle();
+  incomplete.artifactRetrievals.push({ ...incomplete.artifactRetrievals[0], receiptRoot: root(17), artifactRoot: root(99) });
+  await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /each artifact must be retrieved from two distinct replica nodes/);
 });
 
 test('qualification fails when independent review is not actually independent or valid', async () => {

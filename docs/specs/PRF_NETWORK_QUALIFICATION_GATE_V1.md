@@ -7,8 +7,9 @@ verified Base Sepolia deployment and bootstrap, two
 storage operators and two head-source operators with distinct identity and
 independence groups, two independent node receipts with identical
 state/event/checkpoint roots, complete finalized event ranges, fresh-client
-artifact retrieval from two configured replicas while both origin and primary
-storage are offline, all mandatory negative-test receipts, and a valid reviewer
+artifact retrieval for every artifact from two distinct configured replicas
+while both origin and primary storage are offline, all mandatory negative-test
+receipts, and a valid reviewer
 signature from an identity distinct from the implementer and node operators.
 It also requires explicit no-real-funds and no-production-acceptance claims.
 

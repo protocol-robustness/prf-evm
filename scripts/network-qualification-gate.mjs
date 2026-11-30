@@ -69,14 +69,22 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   }
   if (!Array.isArray(bundle.artifactRetrievals) || bundle.artifactRetrievals.length < 2) throw new Error('two fresh-client artifact retrieval receipts are required');
   const retrievalNodes = new Set();
+  const retrievalNodesByArtifact = new Map();
+  const retrievalReceiptRoots = new Set();
   for (const receipt of bundle.artifactRetrievals) {
     requireRoot(receipt.receiptRoot, 'artifactRetrieval.receiptRoot');
     requireRoot(receipt.artifactRoot, 'artifactRetrieval.artifactRoot');
+    if (retrievalReceiptRoots.has(receipt.receiptRoot)) throw new Error('artifact retrieval receipt roots must be unique');
+    retrievalReceiptRoots.add(receipt.receiptRoot);
     if (!receipt.nodeIdentity || receipt.freshClient !== true || receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('fresh-client artifact retrieval must be tested with the origin and primary storage offline');
     if (!(await verifiers.verifyEvidence(receipt.receiptRoot, 'artifact-retrieval'))) throw new Error('artifact retrieval evidence was rejected');
     retrievalNodes.add(receipt.nodeIdentity);
+    const artifactNodes = retrievalNodesByArtifact.get(receipt.artifactRoot) ?? new Set();
+    artifactNodes.add(receipt.nodeIdentity);
+    retrievalNodesByArtifact.set(receipt.artifactRoot, artifactNodes);
   }
   if (retrievalNodes.size < 2) throw new Error('fresh-client retrievals must succeed from two replica nodes');
+  if ([...retrievalNodesByArtifact.values()].some((nodes) => nodes.size < 2)) throw new Error('each artifact must be retrieved from two distinct replica nodes');
   const storageOperatorIds = new Set(bundle.storageOperators.map(({ identity }) => identity));
   if ([...retrievalNodes].some((identity) => !storageOperatorIds.has(identity))) throw new Error('artifact retrieval came from an unconfigured storage operator');
   for (const claim of ['originOffline', 'primaryStorageOffline', 'deploymentPreflightApproval']) {
