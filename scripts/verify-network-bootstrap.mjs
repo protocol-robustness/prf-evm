@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+
+import { open, readFile } from 'node:fs/promises';
+import { keccak256Hex } from './network-observer.mjs';
+
+const ROOT = /^sha256:[0-9a-f]{64}$/;
+const HASH = /^0x[0-9a-f]{64}$/i;
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
+
+function requireRoot(value, label) {
+  if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
+}
+
+export function validateBootstrapCandidate(candidate) {
+  if (candidate?.schema !== 'prf/network-bootstrap-candidate.v1') throw new Error('unsupported bootstrap candidate schema');
+  if (candidate.network?.chainId !== '84532') throw new Error('pilot bootstrap must pin Base Sepolia chain ID 84532');
+  if (!HASH.test(candidate.network.genesisBlockHash ?? '')) throw new Error('network genesis block hash is required');
+  if (!Number.isSafeInteger(candidate.network.startBlock) || candidate.network.startBlock < 1) throw new Error('network startBlock must be a positive safe integer');
+  if (!Number.isSafeInteger(candidate.network.chunkSize) || candidate.network.chunkSize < 1 || candidate.network.chunkSize > 10_000) throw new Error('network chunkSize must be from 1 through 10000');
+  if (!['finalized', 'safe'].includes(candidate.network.finality?.tag) && !(Number.isSafeInteger(candidate.network.finality?.depth) && candidate.network.finality.depth > 0)) throw new Error('network finality tag or positive depth is required');
+  requireRoot(candidate.prfGenesisRoot, 'prfGenesisRoot');
+  requireRoot(candidate.initialPolicyRoot, 'initialPolicyRoot');
+  requireRoot(candidate.initialMembershipRoot, 'initialMembershipRoot');
+  if (!Array.isArray(candidate.contracts) || candidate.contracts.length < 3) throw new Error('bootstrap needs pinned foundation contract references');
+  const contractAddresses = new Set();
+  const contractRoles = new Set();
+  for (const contract of candidate.contracts) {
+    if (!contract.role || !ADDRESS.test(contract.address ?? '') || !HASH.test(contract.runtimeCodeHash ?? '')) throw new Error('each contract needs a role, address, and runtime code hash');
+    if (contractAddresses.has(contract.address.toLowerCase()) || contractRoles.has(contract.role)) throw new Error('contract roles and addresses must be unique');
+    contractAddresses.add(contract.address.toLowerCase());
+    contractRoles.add(contract.role);
+  }
+  for (const role of ['registry', 'operations', 'checkpoint']) if (!contractRoles.has(role)) throw new Error(`missing required ${role} deployment`);
+  if (!Array.isArray(candidate.storage?.nodes) || candidate.storage.nodes.length < 2) throw new Error('two storage operators are required');
+  if (!Number.isSafeInteger(candidate.storage.retentionDays) || candidate.storage.retentionDays < 90) throw new Error('pilot artifact retention must be at least 90 days');
+  if (!Array.isArray(candidate.headSources) || candidate.headSources.length < 2) throw new Error('two head observation sources are required');
+  for (const [label, endpoints] of [['storage', candidate.storage.nodes], ['head source', candidate.headSources]]) {
+    const identities = new Set();
+    const groups = new Set();
+    for (const endpoint of endpoints) {
+      let url;
+      try { url = new URL(endpoint.url); } catch { throw new Error(`${label} URL is invalid`); }
+      if (url.protocol !== 'https:' || !endpoint.identity || !endpoint.keyFingerprint || !endpoint.independenceGroup) throw new Error(`${label} needs HTTPS, identity, key fingerprint, and independence group`);
+      if (identities.has(endpoint.identity) || groups.has(endpoint.independenceGroup)) throw new Error(`${label} entries must use distinct identities and independence groups`);
+      identities.add(endpoint.identity);
+      groups.add(endpoint.independenceGroup);
+    }
+  }
+  if (!candidate.sourcePins || !/^[0-9a-f]{40}$/.test(candidate.sourcePins.evmCommit ?? '') || !/^[0-9a-f]{40}$/.test(candidate.sourcePins.prfCommit ?? '')) throw new Error('exact EVM and PRF source commits must be pinned');
+  return candidate;
+}
+
+export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, fetchImpl = fetch, now = () => new Date().toISOString() }) {
+  validateBootstrapCandidate(candidate);
+  let id = 0;
+  const rpc = async (method, params) => {
+    const response = await fetchImpl(rpcUrl, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) throw new Error(`RPC HTTP ${response.status} for ${method}`);
+    const result = await response.json();
+    if (result.error || !Object.hasOwn(result, 'result')) throw new Error(`RPC ${method} failed: ${result.error?.message ?? 'invalid response'}`);
+    return result.result;
+  };
+  const chainId = BigInt(await rpc('eth_chainId', []));
+  if (chainId !== BigInt(candidate.network.chainId)) throw new Error('RPC chain ID differs from candidate bootstrap');
+  const genesis = await rpc('eth_getBlockByNumber', ['0x0', false]);
+  if (!genesis || genesis.hash?.toLowerCase() !== candidate.network.genesisBlockHash.toLowerCase()) throw new Error('RPC genesis block hash differs from candidate bootstrap');
+  const contractChecks = [];
+  for (const contract of candidate.contracts) {
+    const code = await rpc('eth_getCode', [contract.address, 'latest']);
+    if (typeof code !== 'string' || !/^0x[0-9a-f]+$/i.test(code) || code === '0x') throw new Error(`runtime code missing for ${contract.role}`);
+    const actualHash = keccak256Hex(code);
+    if (actualHash.toLowerCase() !== contract.runtimeCodeHash.toLowerCase()) throw new Error(`runtime code mismatch for ${contract.role}`);
+    contractChecks.push({ role: contract.role, address: contract.address, runtimeCodeHash: actualHash });
+  }
+  const bootstrap = {
+    schema: 'prf/network-bootstrap.v1',
+    network: candidate.network,
+    chainId: candidate.network.chainId,
+    genesisBlockHash: candidate.network.genesisBlockHash.toLowerCase(),
+    startBlock: candidate.network.startBlock,
+    chunkSize: candidate.network.chunkSize,
+    finality: candidate.network.finality.tag
+      ? { mode: 'tag', tag: candidate.network.finality.tag }
+      : { mode: 'depth', depth: candidate.network.finality.depth },
+    prfGenesisRoot: candidate.prfGenesisRoot,
+    initialPolicyRoot: candidate.initialPolicyRoot,
+    initialMembershipRoot: candidate.initialMembershipRoot,
+    contracts: candidate.contracts,
+    storage: candidate.storage,
+    headSources: candidate.headSources,
+    sourcePins: candidate.sourcePins,
+    verification: {
+      verifiedAt: now(), chainId: chainId.toString(),
+      genesisBlockHash: genesis.hash.toLowerCase(), contractChecks,
+      endpointIndependence: 'operator-asserted and must be confirmed out of band',
+    },
+  };
+  const handle = await open(outputPath, 'wx', 0o644);
+  try {
+    await handle.writeFile(`${JSON.stringify(bootstrap, null, 2)}\n`);
+    await handle.sync();
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+  await handle.close();
+  return bootstrap;
+}
+
+async function main() {
+  const [candidatePath, outputPath] = process.argv.slice(2);
+  if (!candidatePath || !outputPath || !process.env.PRF_EVM_RPC_URL) throw new Error('usage: PRF_EVM_RPC_URL=... node scripts/verify-network-bootstrap.mjs <candidate.json> <new-bootstrap.json>');
+  const candidate = JSON.parse(await readFile(candidatePath, 'utf8'));
+  const result = await verifyAndWriteBootstrap({ candidate, rpcUrl: process.env.PRF_EVM_RPC_URL, outputPath });
+  console.log(JSON.stringify({ schema: result.schema, chainId: result.network.chainId, contractCount: result.verification.contractChecks.length, outputPath }));
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((error) => { console.error(error.message); process.exitCode = 1; });

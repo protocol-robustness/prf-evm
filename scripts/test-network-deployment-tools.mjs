@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { verifyAndWriteBootstrap, validateBootstrapCandidate } from './verify-network-bootstrap.mjs';
+import { validateBootstrap } from './network-observer.mjs';
+import { relaySignedTransaction } from './signed-transaction-relay.mjs';
+
+const root = (n) => `sha256:${n.toString(16).padStart(64, '0')}`;
+const hash = (char) => `0x${char.repeat(64)}`;
+const codeHash = '0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d';
+
+function candidate() {
+  return {
+    schema: 'prf/network-bootstrap-candidate.v1',
+    network: { chainId: '84532', genesisBlockHash: hash('1'), startBlock: 100, chunkSize: 500, finality: { tag: 'finalized' } },
+    prfGenesisRoot: root(1), initialPolicyRoot: root(2), initialMembershipRoot: root(3),
+    contracts: ['registry', 'operations', 'checkpoint'].map((role, i) => ({ role, address: `0x${String(i + 1).padStart(40, '0')}`, runtimeCodeHash: codeHash })),
+    storage: { retentionDays: 90, nodes: [
+      { url: 'https://storage-a.example', identity: 'storage-a', keyFingerprint: 'key-a', independenceGroup: 'operator-a' },
+      { url: 'https://storage-b.example', identity: 'storage-b', keyFingerprint: 'key-b', independenceGroup: 'operator-b' },
+    ] },
+    headSources: [
+      { url: 'https://head-a.example', identity: 'head-a', keyFingerprint: 'head-key-a', independenceGroup: 'head-operator-a' },
+      { url: 'https://head-b.example', identity: 'head-b', keyFingerprint: 'head-key-b', independenceGroup: 'head-operator-b' },
+    ],
+    sourcePins: { evmCommit: 'a'.repeat(40), prfCommit: 'b'.repeat(40) },
+  };
+}
+
+test('bootstrap candidate requires Base Sepolia, pinned deployment, retention, and independent groups', () => {
+  assert.equal(validateBootstrapCandidate(candidate()).network.chainId, '84532');
+  const grouped = candidate(); grouped.storage.nodes[1].independenceGroup = grouped.storage.nodes[0].independenceGroup;
+  assert.throws(() => validateBootstrapCandidate(grouped), /distinct identities and independence groups/);
+  const short = candidate(); short.storage.retentionDays = 30;
+  assert.throws(() => validateBootstrapCandidate(short), /at least 90 days/);
+});
+
+test('bootstrap output follows RPC verification and is create-only', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prf-bootstrap-'));
+  const outputPath = join(directory, 'bootstrap.json');
+  const fetchImpl = async (_url, request) => {
+    const { method, params } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getBlockByNumber' ? { hash: hash('1') }
+        : method === 'eth_getCode' ? '0x6000' : null;
+    return { ok: true, json: async () => ({ result }) };
+  };
+  try {
+    const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
+    assert.equal(result.schema, 'prf/network-bootstrap.v1');
+    assert.equal(result.verification.contractChecks.length, 3);
+    assert.deepEqual(result.finality, { mode: 'tag', tag: 'finalized' });
+    assert.equal(validateBootstrap(result), result);
+    assert.match(result.verification.endpointIndependence, /out of band/);
+    assert.deepEqual(JSON.parse(await readFile(outputPath, 'utf8')), result);
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /EEXIST/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('bootstrap refuses wrong RPC genesis or runtime bytecode', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prf-bootstrap-negative-'));
+  const outputPath = join(directory, 'bootstrap.json');
+  const fetchImpl = async (_url, request) => {
+    const { method } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getBlockByNumber' ? { hash: hash('2') }
+        : method === 'eth_getCode' ? '0x6000' : null;
+    return { ok: true, json: async () => ({ result }) };
+  };
+  try {
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /genesis block hash differs/);
+    const wrongCode = candidate(); wrongCode.network.genesisBlockHash = hash('2'); wrongCode.contracts[0].runtimeCodeHash = hash('f');
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: wrongCode, rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /runtime code mismatch/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('relay is network-pinned and idempotently returns known transactions', async () => {
+  const transactionHash = codeHash;
+  const intent = { schema: 'prf/signed-transaction-relay-intent.v1', expectedChainId: '84532', rawTransaction: '0x6000', expectedTransactionHash: transactionHash };
+  let submitted = false;
+  let sends = 0;
+  const fetchImpl = async (_url, request) => {
+    const { method } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getTransactionReceipt' ? null
+        : method === 'eth_getTransactionByHash' ? submitted ? { hash: transactionHash } : null
+          : method === 'eth_sendRawTransaction' ? (submitted = true, sends += 1, transactionHash) : null;
+    return { ok: true, json: async () => ({ result }) };
+  };
+  assert.deepEqual(await relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), { status: 'submitted', transactionHash });
+  assert.deepEqual(await relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), { status: 'already-known', transactionHash });
+  assert.equal(sends, 1);
+  await assert.rejects(relaySignedTransaction({ intent: { ...intent, expectedTransactionHash: hash('e') }, rpcUrl: 'http://rpc.test', fetchImpl }), /hash differs/);
+  await assert.rejects(relaySignedTransaction({ intent: { ...intent, expectedChainId: '1' }, rpcUrl: 'http://rpc.test', fetchImpl }), /chain ID mismatch/);
+});

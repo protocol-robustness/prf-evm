@@ -1,0 +1,52 @@
+# PRF network deployment and relay tools
+
+These tools prepare a verified public bootstrap and relay transactions that
+were already signed by an authorized caller. They do not deploy contracts,
+create addresses, hold signing keys, infer policy, or grant keeper authority.
+
+## Bootstrap preflight
+
+`scripts/verify-network-bootstrap.mjs` accepts a
+`prf/network-bootstrap-candidate.v1` JSON file and an RPC endpoint. The
+candidate must pin Base Sepolia chain ID `84532`, genesis block hash, finality
+rule, deployment start block, EVM and PRF source commit IDs, PRF genesis, initial
+policy and membership roots, runtime code hashes for the registry/operations/
+checkpoint deployments, at least two storage endpoints, at least two head
+sources, and 90-day artifact retention. Storage and head endpoints must use
+distinct operator identities and out-of-band independence groups.
+
+```sh
+PRF_EVM_RPC_URL=https://sepolia.base.example \
+  node scripts/verify-network-bootstrap.mjs candidate.json public-bootstrap.json
+```
+
+It verifies `eth_chainId`, the pinned genesis block hash, and every deployed
+runtime bytecode Keccak-256 hash, then writes the public bootstrap with exclusive
+create semantics. `candidate.json` is operator input; output is only a verified
+chain/deployment observation plus operator-asserted endpoint metadata. The
+tool cannot establish actual replication, operator independence, policy
+authorization, or availability. No candidate or public bootstrap is checked in
+because there is no approved Base Sepolia deployment or authorized set of
+operator inputs.
+
+The generated `prf/network-bootstrap.v1` exposes the observer's required
+top-level fields (`chainId`, `genesisBlockHash`, `startBlock`, `chunkSize`,
+`finality`, and `contracts`), so it can be passed directly to
+`scripts/network-observer.mjs` after the endpoint inputs are independently
+approved.
+
+## Signed transaction relay
+
+`scripts/signed-transaction-relay.mjs` accepts one already-signed raw EVM
+transaction, verifies its supplied transaction hash and configured chain ID,
+checks whether the exact hash is already pending or mined, and otherwise sends
+that same byte string. Restart/retry uses the same transaction hash and cannot
+create a second transaction effect. The relay has no private key and cannot
+choose an operation, alter a call, or authorize it; the EVM contract verifies
+the transaction's signatures and policy. Protect the intent file while it is
+awaiting submission because it contains signed transaction bytes.
+
+These are source-only tools. There is no deployment preflight approval, public
+bootstrap, deployed keeper, or Base Sepolia execution receipt in this tree.
+Actual testnet deployment remains out of scope until the separate operator
+preflight is approved.

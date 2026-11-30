@@ -68,7 +68,7 @@ export function keccak256Hex(hexBytes) {
 }
 
 export function validateBootstrap(bootstrap) {
-  if (bootstrap?.schema !== 'prf/network-observer-bootstrap.v1') throw new Error('unsupported bootstrap schema');
+  if (!['prf/network-observer-bootstrap.v1', 'prf/network-bootstrap.v1'].includes(bootstrap?.schema)) throw new Error('unsupported bootstrap schema');
   if (!/^(0|[1-9][0-9]*)$/.test(String(bootstrap.chainId))) throw new Error('chainId must be a decimal integer string');
   if (!Number.isSafeInteger(bootstrap.startBlock) || bootstrap.startBlock < 1) throw new Error('startBlock must be a positive safe integer');
   if (!Number.isSafeInteger(bootstrap.chunkSize) || bootstrap.chunkSize < 1 || bootstrap.chunkSize > 10_000) throw new Error('chunkSize must be from 1 through 10000');

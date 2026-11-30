@@ -23,7 +23,8 @@
     "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate",
     "availability:test": "node --test scripts/test-artifact-retrieval-receipt.mjs",
     "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs",
-    "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs"
+    "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs",
+    "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
