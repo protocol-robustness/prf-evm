@@ -11,6 +11,31 @@ import {MockSP1Verifier} from "./mocks/MockSP1Verifier.sol";
 import {PrfVerifierRegistry} from "../src/core/PrfVerifierRegistry.sol";
 import {PrfStatementAdmission} from "../src/core/PrfStatementAdmission.sol";
 import {IPrfVerifierRegistry} from "../src/interfaces/IPrfVerifierRegistry.sol";
+import {IPrfConfigurationExecutor} from "../src/interfaces/IPrfConfigurationExecutor.sol";
+
+contract InterfaceOnlyConfigurationExecutor is IPrfConfigurationExecutor {
+    bytes32 public immutable override chainInstanceGenesisRoot;
+    bytes32 public immutable override currentConfigurationRoot;
+    bytes32 public immutable override currentVerifierRegistryRoot;
+    uint64 public immutable override currentEpoch;
+
+    constructor(bytes32 genesisRoot_, bytes32 configurationRoot_, bytes32 registryRoot_, uint64 epoch_) {
+        chainInstanceGenesisRoot = genesisRoot_;
+        currentConfigurationRoot = configurationRoot_;
+        currentVerifierRegistryRoot = registryRoot_;
+        currentEpoch = epoch_;
+    }
+
+    function consumedDecisionRoots(bytes32) external pure override returns (bool) { return false; }
+
+    function applyConfiguration(bytes32, bytes32, bytes32, uint64, uint8, bytes32, bytes32[] calldata)
+        external pure override
+    {}
+
+    function supportsInterface(bytes4 interfaceId) external pure override returns (bool) {
+        return interfaceId == type(IPrfConfigurationExecutor).interfaceId || interfaceId == 0x01ffc9a7;
+    }
+}
 
 /// @title PrfStatementAdmissionTest
 /// @notice Tests the proof-admission path: realized-allocation-statement.v1
@@ -166,6 +191,75 @@ contract PrfStatementAdmissionTest is Test {
         );
         assertTrue(receiptId != bytes32(0));
         assertEq(admission.admittedCount(), 1);
+    }
+
+    function test_InterfaceOnlyExecutorAdmitsWithoutSewDependency() public {
+        InterfaceOnlyConfigurationExecutor neutral = new InterfaceOnlyConfigurationExecutor(
+            CHAIN_INSTANCE_ROOT, CONFIG_ROOT_0, VERIFIER_REGISTRY_ROOT_0, 0
+        );
+        PrfStatementAdmission neutralAdmission = new PrfStatementAdmission(
+            genesis, neutral, registry, CONFIG_ROOT_0, 0
+        );
+
+        bytes32 receiptId = neutralAdmission.admitStatement(
+            REALIZED_ALLOC_VERIFIER_ID, FIXTURE_STATEMENT_ROOT, "", FIXTURE_PUBLIC_VALUES
+        );
+
+        assertTrue(receiptId != bytes32(0));
+        assertEq(address(neutralAdmission.configurationExecutor()), address(neutral));
+        assertEq(neutralAdmission.admittedCount(), 1);
+    }
+
+    function test_InterfaceOnlyExecutorWrongGenesisIsRejected() public {
+        InterfaceOnlyConfigurationExecutor neutral = new InterfaceOnlyConfigurationExecutor(
+            bytes32(uint256(123)), CONFIG_ROOT_0, VERIFIER_REGISTRY_ROOT_0, 0
+        );
+        vm.expectRevert(abi.encodeWithSelector(
+            PrfStatementAdmission.ConfigurationInstanceMismatch.selector,
+            CHAIN_INSTANCE_ROOT,
+            bytes32(uint256(123))
+        ));
+        new PrfStatementAdmission(genesis, neutral, registry, CONFIG_ROOT_0, 0);
+    }
+
+    function test_InterfaceOnlyExecutorWrongConfigurationIsRejected() public {
+        InterfaceOnlyConfigurationExecutor neutral = new InterfaceOnlyConfigurationExecutor(
+            CHAIN_INSTANCE_ROOT, CONFIG_ROOT_0, VERIFIER_REGISTRY_ROOT_0, 0
+        );
+        PrfStatementAdmission neutralAdmission = new PrfStatementAdmission(
+            genesis, neutral, registry, bytes32(uint256(456)), 0
+        );
+        vm.expectRevert(abi.encodeWithSelector(
+            PrfStatementAdmission.ConfigurationMismatch.selector,
+            bytes32(uint256(456)),
+            CONFIG_ROOT_0
+        ));
+        neutralAdmission.admitStatement(REALIZED_ALLOC_VERIFIER_ID, FIXTURE_STATEMENT_ROOT, "", FIXTURE_PUBLIC_VALUES);
+    }
+
+    function test_InterfaceOnlyExecutorWrongEpochIsRejected() public {
+        InterfaceOnlyConfigurationExecutor neutral = new InterfaceOnlyConfigurationExecutor(
+            CHAIN_INSTANCE_ROOT, CONFIG_ROOT_0, VERIFIER_REGISTRY_ROOT_0, 0
+        );
+        PrfStatementAdmission neutralAdmission = new PrfStatementAdmission(
+            genesis, neutral, registry, CONFIG_ROOT_0, 1
+        );
+        vm.expectRevert(abi.encodeWithSelector(PrfStatementAdmission.EpochMismatch.selector, uint64(1), uint64(0)));
+        neutralAdmission.admitStatement(REALIZED_ALLOC_VERIFIER_ID, FIXTURE_STATEMENT_ROOT, "", FIXTURE_PUBLIC_VALUES);
+    }
+
+    function test_InterfaceOnlyExecutorUnsealedRegistryIsRejected() public {
+        InterfaceOnlyConfigurationExecutor neutral = new InterfaceOnlyConfigurationExecutor(
+            CHAIN_INSTANCE_ROOT, CONFIG_ROOT_0, bytes32(uint256(789)), 0
+        );
+        PrfStatementAdmission neutralAdmission = new PrfStatementAdmission(
+            genesis, neutral, registry, CONFIG_ROOT_0, 0
+        );
+        vm.expectRevert(abi.encodeWithSelector(
+            PrfStatementAdmission.NotSealedRegistry.selector,
+            bytes32(uint256(789))
+        ));
+        neutralAdmission.admitStatement(REALIZED_ALLOC_VERIFIER_ID, FIXTURE_STATEMENT_ROOT, "", FIXTURE_PUBLIC_VALUES);
     }
 
     function test_Constructor_RejectsConfigurationExecutorFromAnotherInstance() public {

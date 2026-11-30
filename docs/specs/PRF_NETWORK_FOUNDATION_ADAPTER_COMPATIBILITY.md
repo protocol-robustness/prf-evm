@@ -1,7 +1,8 @@
 # Foundation adapter compatibility inventory
 
-Status: source assessment for PRO-232; interface migration and tests await
-acceptance of the PRO-227 freeze root `sha256:36ee46eab1fd314f38ee989a1431f1db99353dbe6987d4460bbb10db8a591c3c`.
+Status: PRO-232 interface migration and compatibility tests implemented against
+freeze root `sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d`.
+Independent policy-owner review of that freeze root remains outstanding.
 
 ## Findings
 
@@ -10,7 +11,7 @@ acceptance of the PRO-227 freeze root `sha256:36ee46eab1fd314f38ee989a1431f1db99
 | `PrfChainInstanceGenesis` | `IPrfAuthority` | Already depends on the authority interface. Constructor identity checks and sealed root behavior are framework-level and reusable. |
 | `PrfEvidenceAnchor` | `IPrfChainInstanceGenesis` | Already neutral; immutable evidence commitments remain reusable. |
 | `PrfVerifierRegistry` | `IPrfVerifierRegistry` | Already exposes versioned sealed snapshots; governance remains its current authority. Do not duplicate it in the network registry. |
-| `PrfStatementAdmission` | Concrete `SewConfigurationExecutor` for the stored executor and constructor argument; it also imports `IPrfConfigurationExecutor` nowhere | Concrete dependency should be changed to `IPrfConfigurationExecutor`. That interface already includes genesis root, configuration root, verifier registry root, epoch, replay check, and configuration transition. `SewConfigurationExecutor` implements it and advertises its ERC-165 ID. |
+| `PrfStatementAdmission` | `IPrfConfigurationExecutor` for the stored executor and constructor argument | Now neutral to Sew governance. Admission still checks executor genesis binding, configuration root and epoch, and the active sealed verifier-registry root. `SewConfigurationExecutor` remains the existing implementation and advertises the interface's ERC-165 ID. |
 | `PrfConfigurationSnapshot` | `IPrfConfigurationExecutor` | Already neutral; no change indicated. |
 | `PrfAssuredOperationConsumer` | `IPrfStatementAdmission` | Already neutral; preserve operation-specific consumption and its authority boundary. |
 | `SewGovernanceAuthorityAdapter` | Implements current authority and transition interfaces | Keep as an integration adapter; do not make the network foundation depend on Sew governance types. |
@@ -38,7 +39,7 @@ remain authenticated by its configured authority adapter. Proof admission and
 operation consumption remain distinct from network registry acceptance and
 checkpoint certification.
 
-## Inventory and test coverage required after gate opens
+## Compatibility evidence
 
 Relevant files include `src/interfaces/IPrfConfigurationExecutor.sol`,
 `src/integrations/sew/SewConfigurationExecutor.sol`,
@@ -48,10 +49,26 @@ Relevant files include `src/interfaces/IPrfConfigurationExecutor.sol`,
 `PrfStatementAdmissionRealProof.t.sol`, and `PrfAssuredOperationConsumer`-related
 coverage, plus `config/deployable-allowlist.json` and `docs/deployables-export.md`.
 
-After the independent freeze review, add a test executor implementing only
-`IPrfConfigurationExecutor`, deploy it through admission, and prove successful
-admission plus wrong genesis/configuration/epoch/registry rejection. Retain the
-existing Sew executor integration tests, compare ABI selectors and storage
-layout, and validate deployable exports for both current Sew and neutral
-profiles. No test or source change was made here because PRO-227 explicitly
-closes the implementation gate until independent review.
+`test/PrfStatementAdmission.t.sol` retains the Sew executor integration coverage
+and adds `InterfaceOnlyConfigurationExecutor`, which implements only
+`IPrfConfigurationExecutor`. It proves successful proof admission and rejects a
+wrong genesis, configuration root, epoch, and unsealed registry. The targeted
+suite passes 24 tests.
+
+The generated ABI keeps `configurationExecutor()` at selector `0xb5297d1c`;
+both its return value and the changed constructor parameter have canonical ABI
+type `address`. `configurationExecutor` remains immutable and therefore has no
+storage slot; all mutable admission state remains `admittedCount` and
+`_admissionReceipts`. The deployment allowlist and exported artifact entry are
+unchanged. Recompilation changes runtime bytecode/code hash, so deployments
+must pin the rebuilt artifact and must not treat this source-compatible change
+as bytecode compatibility. A compiler storage-layout artifact was not
+available in the checked-in Foundry output; the storage-layout statement here
+is based on the source declarations, not an automated before/after layout
+diff.
+
+The neutral interface does not confer authority. A conforming executor must
+still bind its state to the same sealed `chainInstanceGenesisRoot`; policy
+transitions remain authenticated by its configured authority adapter. Proof
+admission and operation consumption remain distinct from network registry
+acceptance and checkpoint certification.

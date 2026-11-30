@@ -6,18 +6,18 @@ import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
 import {IPrfStatementVerifierAdapter} from "../interfaces/IPrfStatementVerifierAdapter.sol";
 import {PrfVerifierRegistry} from "./PrfVerifierRegistry.sol";
-import {SewConfigurationExecutor} from "../integrations/sew/SewConfigurationExecutor.sol";
 import {IPrfChainInstanceGenesis} from "../interfaces/IPrfChainInstanceGenesis.sol";
 import {IPrfStatementAdmission} from "../interfaces/IPrfStatementAdmission.sol";
 import {IPrfVerifierRegistry} from "../interfaces/IPrfVerifierRegistry.sol";
+import {IPrfConfigurationExecutor} from "../interfaces/IPrfConfigurationExecutor.sol";
 
 /// @title PrfStatementAdmission
 /// @notice Generic admission gateway for registered PRF statement proofs.
 ///         Binds together:
 ///         - The chain-instance genesis root (immutable identity).
-///         - The current configuration root (from SewConfigurationExecutor).
-///         - The current configuration epoch (from SewConfigurationExecutor).
-///         - The current verifier registry root (from SewConfigurationExecutor).
+///         - The current configuration root (from IPrfConfigurationExecutor).
+///         - The current configuration epoch (from IPrfConfigurationExecutor).
+///         - The current verifier registry root (from IPrfConfigurationExecutor).
 ///         - The verifier entry resolved from the active registry snapshot.
 ///
 ///         Admission is fail-closed: any verification failure reverts.
@@ -29,7 +29,7 @@ contract PrfStatementAdmission is ERC165, IPrfStatementAdmission {
     bytes32 public immutable chainInstanceGenesisRoot;
 
     IPrfChainInstanceGenesis public immutable genesis;
-    SewConfigurationExecutor public immutable configurationExecutor;
+    IPrfConfigurationExecutor public immutable configurationExecutor;
     PrfVerifierRegistry public immutable verifierRegistry;
 
     bytes32 public immutable expectedConfigurationRoot;
@@ -64,7 +64,7 @@ contract PrfStatementAdmission is ERC165, IPrfStatementAdmission {
 
     constructor(
         IPrfChainInstanceGenesis genesis_,
-        SewConfigurationExecutor configurationExecutor_,
+        IPrfConfigurationExecutor configurationExecutor_,
         PrfVerifierRegistry verifierRegistry_,
         bytes32 expectedConfigurationRoot_,
         uint64 expectedConfigurationEpoch_
