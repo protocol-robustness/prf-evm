@@ -1,0 +1,31 @@
+# Network pilot qualification gate v1
+
+`scripts/network-qualification-gate.mjs` is a fail-closed composer for a future
+`prf/network-pilot-qualification.v1` bundle. It requires the current frozen
+specification root and an exact `qualificationRoot` over the complete bundle, a
+verified Base Sepolia deployment and bootstrap, two
+independent node receipts with identical state/event/checkpoint roots, complete
+finalized event ranges, artifact retrieval while both origin and primary
+storage are offline, all mandatory negative-test receipts, and a valid reviewer
+signature from an identity distinct from the implementer and node operators.
+It also requires explicit no-real-funds and no-production-acceptance claims.
+
+The returned `qualified-testnet-pilot` receipt is emitted only when the supplied
+deployment, node, evidence, and reviewer verifiers all validate their inputs.
+The reviewer verifier must reconstruct the canonical full-bundle bytes, check
+that they match `qualificationRoot`, and verify the reviewer signature over
+that root. The helper does not implement those cryptographic or operational verifiers.
+Its tests use test doubles and prove only that missing, inconsistent, or
+unverified criteria fail closed. It cannot create an independent review or a
+Base Sepolia receipt.
+
+Mandatory negative-test groups cover unauthorized updates; stale and competing
+checkpoints; duplicate signatures; duplicate operation effects; wrong domain
+or policy substitution; missing or corrupt artifacts; observer restart and
+reorg; and invalidation and recovery. Each group must have a separately
+verifiable evidence root. A missing or failed group prevents qualification.
+
+No valid deployment bundle, reviewer key/signature, independent node pair, or
+public pilot evidence is present in this repository. The qualification gate
+therefore does not currently produce a successful receipt. A passing local test
+suite must not be represented as the Day 7 pilot qualification.

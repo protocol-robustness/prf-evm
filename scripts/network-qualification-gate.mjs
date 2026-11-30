@@ -1,0 +1,107 @@
+const ROOT = /^sha256:[0-9a-f]{64}$/;
+const HEX_HASH = /^0x[0-9a-f]{64}$/i;
+export const QUALIFICATION_FREEZE_ROOT = 'sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d';
+
+export const REQUIRED_NEGATIVE_TESTS = [
+  'unauthorizedUpdates',
+  'staleAndCompetingCheckpoints',
+  'duplicateSignatures',
+  'duplicateOperationEffects',
+  'wrongDomainOrPolicySubstitution',
+  'missingOrCorruptArtifacts',
+  'observerRestartAndReorg',
+  'invalidationAndRecovery',
+];
+
+function requireRoot(value, label) {
+  if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
+}
+
+export async function qualifyNetworkPilot(bundle, verifiers) {
+  if (bundle?.schema !== 'prf/network-pilot-qualification.v1') throw new Error('unsupported qualification bundle schema');
+  if (bundle.freezeRoot !== QUALIFICATION_FREEZE_ROOT) throw new Error('qualification bundle is not bound to the frozen network specification');
+  requireRoot(bundle.qualificationRoot, 'qualificationRoot');
+  if (!bundle.implementerIdentity || !bundle.deployment || bundle.deployment.chainId !== '84532') throw new Error('Base Sepolia deployment identity is required');
+  if (!HEX_HASH.test(bundle.deployment.genesisBlockHash ?? '')) throw new Error('Base Sepolia genesis hash is required');
+  requireRoot(bundle.deployment.prfGenesisRoot, 'deployment.prfGenesisRoot');
+  if (!Array.isArray(bundle.deployment.contracts) || bundle.deployment.contracts.length === 0) throw new Error('deployed contract address/code-hash receipts are required');
+  for (const contract of bundle.deployment.contracts) {
+    if (!contract.role || !/^0x[0-9a-f]{40}$/i.test(contract.address ?? '') || !HEX_HASH.test(contract.runtimeCodeHash ?? '')) throw new Error('each deployed contract needs a role, address, and runtime code hash');
+  }
+  if (!/^[0-9a-f]{40}$/.test(bundle.sourcePins?.evmCommit ?? '') || !/^[0-9a-f]{40}$/.test(bundle.sourcePins?.prfCommit ?? '')) throw new Error('EVM and PRF source commits must be pinned');
+  if (bundle.realFunds !== false || bundle.productionSecurityAcceptance !== false) throw new Error('pilot must use no real funds and must not claim production security acceptance');
+  requireRoot(bundle.bootstrapRoot, 'bootstrapRoot');
+  if (typeof verifiers?.verifyDeployment !== 'function' || typeof verifiers?.verifyNode !== 'function' || typeof verifiers?.verifyEvidence !== 'function' || typeof verifiers?.verifyReviewerSignature !== 'function') {
+    throw new Error('independent deployment, node, evidence, and reviewer verifiers are required');
+  }
+  if (!(await verifiers.verifyDeployment(bundle.deployment, bundle.bootstrapRoot))) throw new Error('deployment receipt verifier rejected the deployment');
+  if (!Array.isArray(bundle.nodes) || bundle.nodes.length < 2) throw new Error('two independent node reconstruction receipts are required');
+  const nodeIds = new Set();
+  const groups = new Set();
+  for (const node of bundle.nodes) {
+    requireRoot(node.reconstructionReceiptRoot, 'node.reconstructionReceiptRoot');
+    requireRoot(node.stateRoot, 'node.stateRoot');
+    requireRoot(node.eventManifestRoot, 'node.eventManifestRoot');
+    requireRoot(node.checkpointRoot, 'node.checkpointRoot');
+    requireRoot(node.eventRangeReceiptRoot, 'node.eventRangeReceiptRoot');
+    if (node.completeFinalizedRange !== true) throw new Error('node did not attest reconstruction of the complete finalized event range');
+    if (!node.identity || !node.independenceGroup || nodeIds.has(node.identity) || groups.has(node.independenceGroup)) throw new Error('node identities and independence groups must be distinct');
+    if (node.trustedGenesisRoot !== bundle.deployment.prfGenesisRoot) throw new Error('node reconstruction used a different or unpinned PRF genesis');
+    if (!(await verifiers.verifyNode(node, bundle.bootstrapRoot))) throw new Error(`node receipt rejected for ${node.identity}`);
+    nodeIds.add(node.identity);
+    groups.add(node.independenceGroup);
+  }
+  for (const field of ['stateRoot', 'eventManifestRoot', 'checkpointRoot']) {
+    if (new Set(bundle.nodes.map((node) => node[field])).size !== 1) throw new Error(`independent nodes disagree on ${field}`);
+  }
+  if (!Array.isArray(bundle.artifactRetrievals) || bundle.artifactRetrievals.length < 2) throw new Error('two fresh-client artifact retrieval receipts are required');
+  for (const receipt of bundle.artifactRetrievals) {
+    requireRoot(receipt.receiptRoot, 'artifactRetrieval.receiptRoot');
+    if (receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('artifact retrieval must be tested with the origin and primary storage offline');
+    if (!(await verifiers.verifyEvidence(receipt.receiptRoot, 'artifact-retrieval'))) throw new Error('artifact retrieval evidence was rejected');
+  }
+  for (const claim of ['originOffline', 'primaryStorageOffline', 'deploymentPreflightApproval']) {
+    const root = bundle.operationalEvidence?.[claim];
+    requireRoot(root, `operationalEvidence.${claim}`);
+    if (!(await verifiers.verifyEvidence(root, claim))) throw new Error(`${claim} evidence was rejected`);
+  }
+  if (!Array.isArray(bundle.negativeTests)) throw new Error('mandatory negative-test receipts are required');
+  const negativeByName = new Map();
+  for (const item of bundle.negativeTests) {
+    if (negativeByName.has(item.name) || !REQUIRED_NEGATIVE_TESTS.includes(item.name)) throw new Error('negative-test names must be known and unique');
+    requireRoot(item.receiptRoot, `negativeTests.${item.name}.receiptRoot`);
+    if (item.result !== 'passed' || !(await verifiers.verifyEvidence(item.receiptRoot, `negative-test:${item.name}`))) throw new Error(`mandatory negative test failed: ${item.name}`);
+    negativeByName.set(item.name, item.receiptRoot);
+  }
+  const missingTests = REQUIRED_NEGATIVE_TESTS.filter((name) => !negativeByName.has(name));
+  if (missingTests.length) throw new Error(`missing mandatory negative tests: ${missingTests.join(', ')}`);
+
+  const reviewer = bundle.independentReviewer;
+  if (!reviewer?.identity || !reviewer.signingKeyId || !reviewer.signature || reviewer.identity === bundle.implementerIdentity || nodeIds.has(reviewer.identity)) {
+    throw new Error('reviewer must be a separate identity from implementer and node operators');
+  }
+  const { signature: _signature, ...reviewerWithoutSignature } = reviewer;
+  const reviewerPayload = { ...bundle, independentReviewer: reviewerWithoutSignature };
+  if (!(await verifiers.verifyReviewerSignature(reviewer, reviewerPayload, bundle.qualificationRoot))) throw new Error('independent reviewer signature verification failed');
+
+  return {
+    schema: 'prf/network-pilot-qualification-receipt.v1',
+    status: 'qualified-testnet-pilot',
+    qualificationRoot: bundle.qualificationRoot,
+    freezeRoot: bundle.freezeRoot,
+    bootstrapRoot: bundle.bootstrapRoot,
+    chainId: bundle.deployment.chainId,
+    genesisBlockHash: bundle.deployment.genesisBlockHash.toLowerCase(),
+    stateRoot: bundle.nodes[0].stateRoot,
+    eventManifestRoot: bundle.nodes[0].eventManifestRoot,
+    checkpointRoot: bundle.nodes[0].checkpointRoot,
+    nodeReceiptRoots: bundle.nodes.map(({ reconstructionReceiptRoot }) => reconstructionReceiptRoot),
+    artifactRetrievalRoots: bundle.artifactRetrievals.map(({ receiptRoot }) => receiptRoot),
+    negativeTestRoots: Object.fromEntries(negativeByName),
+    reviewerIdentity: reviewer.identity,
+    operationalEvidenceRoots: bundle.operationalEvidence,
+    realFunds: false,
+    productionSecurityAcceptance: false,
+    limitation: 'qualification is limited to this pinned testnet pilot and its verified evidence window',
+  };
+}

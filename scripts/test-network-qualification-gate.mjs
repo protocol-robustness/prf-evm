@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
+
+const root = (n) => `sha256:${n.toString(16).padStart(64, '0')}`;
+const hex = (char) => `0x${char.repeat(64)}`;
+
+function bundle() {
+  return {
+    schema: 'prf/network-pilot-qualification.v1',
+    freezeRoot: QUALIFICATION_FREEZE_ROOT,
+    qualificationRoot: root(50),
+    implementerIdentity: 'implementation-operator',
+    sourcePins: { evmCommit: 'a'.repeat(40), prfCommit: 'b'.repeat(40) },
+    bootstrapRoot: root(1),
+    deployment: {
+      chainId: '84532', genesisBlockHash: hex('1'), prfGenesisRoot: root(2),
+      contracts: [{ role: 'checkpoint', address: `0x${'a'.repeat(40)}`, runtimeCodeHash: hex('2') }],
+    },
+    nodes: [
+      { identity: 'node-a', independenceGroup: 'operator-a', trustedGenesisRoot: root(2), stateRoot: root(3), eventManifestRoot: root(4), checkpointRoot: root(5), eventRangeReceiptRoot: root(6), completeFinalizedRange: true, reconstructionReceiptRoot: root(7) },
+      { identity: 'node-b', independenceGroup: 'operator-b', trustedGenesisRoot: root(2), stateRoot: root(3), eventManifestRoot: root(4), checkpointRoot: root(5), eventRangeReceiptRoot: root(8), completeFinalizedRange: true, reconstructionReceiptRoot: root(9) },
+    ],
+    artifactRetrievals: [
+      { receiptRoot: root(10), originOffline: true, primaryStorageOffline: true },
+      { receiptRoot: root(11), originOffline: true, primaryStorageOffline: true },
+    ],
+    operationalEvidence: { originOffline: root(12), primaryStorageOffline: root(13), deploymentPreflightApproval: root(14) },
+    negativeTests: REQUIRED_NEGATIVE_TESTS.map((name, i) => ({ name, result: 'passed', receiptRoot: root(20 + i) })),
+    independentReviewer: { identity: 'independent-reviewer', signingKeyId: 'review-key', signature: 'signature' },
+    realFunds: false,
+    productionSecurityAcceptance: false,
+  };
+}
+
+const verifiers = {
+  verifyDeployment: async () => true,
+  verifyNode: async () => true,
+  verifyEvidence: async () => true,
+  verifyReviewerSignature: async (reviewer, payload, qualificationRoot) => reviewer.identity === 'independent-reviewer' && payload.freezeRoot === QUALIFICATION_FREEZE_ROOT && qualificationRoot === payload.qualificationRoot,
+};
+
+test('qualification receipt requires matching independent nodes and all evidence', async () => {
+  const receipt = await qualifyNetworkPilot(bundle(), verifiers);
+  assert.equal(receipt.status, 'qualified-testnet-pilot');
+  assert.equal(receipt.qualificationRoot, root(50));
+  assert.equal(receipt.realFunds, false);
+  assert.equal(receipt.productionSecurityAcceptance, false);
+  assert.equal(receipt.checkpointRoot, root(5));
+  assert.equal(Object.keys(receipt.negativeTestRoots).length, REQUIRED_NEGATIVE_TESTS.length);
+});
+
+test('qualification fails on node disagreement, shared operators, or incomplete ranges', async () => {
+  const disagreement = bundle(); disagreement.nodes[1].stateRoot = root(30);
+  await assert.rejects(qualifyNetworkPilot(disagreement, verifiers), /disagree on stateRoot/);
+  const sameGroup = bundle(); sameGroup.nodes[1].independenceGroup = sameGroup.nodes[0].independenceGroup;
+  await assert.rejects(qualifyNetworkPilot(sameGroup, verifiers), /independence groups must be distinct/);
+  const incomplete = bundle(); incomplete.nodes[1].completeFinalizedRange = false;
+  await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /complete finalized event range/);
+});
+
+test('qualification fails on missing outage evidence or a mandatory negative test', async () => {
+  const onlineOrigin = bundle(); onlineOrigin.artifactRetrievals[0].originOffline = false;
+  await assert.rejects(qualifyNetworkPilot(onlineOrigin, verifiers), /origin and primary storage offline/);
+  const missingNegative = bundle(); missingNegative.negativeTests.pop();
+  await assert.rejects(qualifyNetworkPilot(missingNegative, verifiers), /missing mandatory negative tests/);
+});
+
+test('qualification fails when independent review is not actually independent or valid', async () => {
+  const sameOperator = bundle(); sameOperator.independentReviewer.identity = sameOperator.implementerIdentity;
+  await assert.rejects(qualifyNetworkPilot(sameOperator, verifiers), /separate identity/);
+  await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyReviewerSignature: async () => false }), /reviewer signature verification failed/);
+});
