@@ -351,6 +351,19 @@ contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
             registry.selectCanonical(SCOPE, DEF_ID, successorRoot);
             assertEq(registry.canonicalRevision(SCOPE, DEF_ID), successorRoot);
             assertEq(operations.submission(operationId).useCaseRevisionRoot, definitionRoot);
+            assertEq(operations.submission(operationId).policyRoot, POLICY);
+            vm.expectRevert(abi.encodeWithSelector(IPrfOperations.InactiveRevision.selector, definitionRoot));
+            vm.prank(submitter);
+            operations.submit(
+                SCOPE,
+                definitionRoot,
+                POLICY,
+                keccak256("synthetic-stale-v1-input"),
+                evidenceRoot,
+                bytes32(uint256(uint160(submitter))),
+                3,
+                uint64(block.timestamp + 1 days)
+            );
             vm.prank(submitter);
             bytes32 revisedOperationId = operations.submit(
                 SCOPE,
@@ -359,7 +372,7 @@ contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
                 keccak256("synthetic-v2-input"),
                 evidenceRoot,
                 bytes32(uint256(uint160(submitter))),
-                3,
+                4,
                 uint64(block.timestamp + 1 days)
             );
             assertEq(operations.submission(revisedOperationId).policyRoot, POLICY_V2);
