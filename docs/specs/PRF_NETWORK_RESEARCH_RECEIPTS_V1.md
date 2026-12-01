@@ -45,8 +45,9 @@ checkpoint, availability, sync, and acceptance-policy receipt roots. Missing,
 stale, or unsupported predicates remain unresolved; booleans supplied by the
 producer do not satisfy the verifier callbacks.
 
-`scripts/pinned-prf-ratification-verifier.mjs` adapts the existing Clojure
-`verify-export` command to the receipt callback. It checks the service's exact
+`scripts/pinned-prf-ratification-verifier.mjs` adapts a caller-supplied Clojure
+`-M:verify-export` service to the receipt callback. This repository does not
+currently contain that service. The adapter checks the service's exact
 PRF framework commit and caller-supplied SHA-256 pins for `deps.edn` and
 every Clojure source under `src/prf/ratification`, including the export
 verifier, its authority/registration/signature helpers, and any transitive
@@ -58,13 +59,15 @@ verifier without a shell and removes its temporary export after each call.
 Missing authority history returns `policyAuthorityVerified: false`, leaving
 the composed receipt unqualified.
 
-The adapter contract tests use a fake process result. A local loopback demo
-with the repository's test signing key was also exported and passed through the
-pinned Clojure verifier; a mutated signature was rejected. That demonstration
-does not establish that the included key is externally authoritative, that
-scientific evidence content was fetched, or that this adapter has verified a
-production researcher. The other receipt verifiers remain injected trust
-boundaries; their test doubles do not independently reproduce those systems.
+The adapter contract tests use a fake process result. The exact pinned framework
+commit's signed-ratification and retained-artifact suites pass (9 tests, 28
+assertions). A previous local loopback demo with the repository's test signing
+key reportedly passed through a Clojure verifier and rejected a mutated
+signature, but its service directory and export fixture are not present in this
+checkout, so that result is not reproducible here. The included test key is not
+externally authoritative, and scientific evidence content was not fetched. The
+other receipt verifiers remain injected trust boundaries; their test doubles
+do not independently reproduce those systems.
 
 ## Applicability and recovery
 
