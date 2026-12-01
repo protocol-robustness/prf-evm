@@ -45,11 +45,23 @@ checkpoint, availability, sync, and acceptance-policy receipt roots. Missing,
 stale, or unsupported predicates remain unresolved; booleans supplied by the
 producer do not satisfy the verifier callbacks.
 
-The verifier callbacks are deliberate trust boundaries. Tests exercise their
-contract with deterministic test doubles; they do not independently reproduce
-the ratification verifier or the other receipt systems. An integration must
-pin their implementations and independently reconstruct callback results
-before using a `policy-scoped-accepted` receipt.
+`scripts/pinned-prf-ratification-verifier.mjs` adapts the existing Clojure
+`verify-export` command to the receipt callback. It checks the service's exact
+PRF framework commit, binds the exported target, policy, contribution roots,
+researcher IDs, signing-key IDs and signature bytes to the requested inputs,
+and requires an externally pinned bootstrap key plus the exact registered
+membership root before reporting verified policy authority. It invokes the
+verifier without a shell and removes its temporary export after each call.
+Missing authority history returns `policyAuthorityVerified: false`, leaving
+the composed receipt unqualified.
+
+The adapter contract tests use a fake process result. A local loopback demo
+with the repository's test signing key was also exported and passed through the
+pinned Clojure verifier; a mutated signature was rejected. That demonstration
+does not establish that the included key is externally authoritative, that
+scientific evidence content was fetched, or that this adapter has verified a
+production researcher. The other receipt verifiers remain injected trust
+boundaries; their test doubles do not independently reproduce those systems.
 
 ## Applicability and recovery
 

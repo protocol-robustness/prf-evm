@@ -25,7 +25,7 @@
     "availability:verify-car": "node scripts/artifact-car.mjs",
     "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs",
     "network-checkpoint:test": "node --test scripts/test-network-checkpoint-verify.mjs scripts/test-network-checkpoint-replay.mjs",
-    "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs",
+    "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs scripts/test-pinned-prf-ratification-verifier.mjs",
     "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs",
     "network-vertical-slice:test": "forge test --match-path test/PrfNetworkVerticalSlice.t.sol",
     "network-qualification:test": "node --test scripts/test-network-qualification-gate.mjs"
