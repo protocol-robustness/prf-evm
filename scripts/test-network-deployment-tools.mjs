@@ -22,7 +22,7 @@ function candidate() {
   return {
     schema: 'prf/network-bootstrap-candidate.v1',
     network: { chainId: '84532', genesisBlockHash: hash('1'), startBlock: 100, chunkSize: 500, finality: { tag: 'finalized' } },
-    prfGenesisRoot: root(1), initialPolicyRoot: root(2), initialMembershipRoot: root(3),
+    prfGenesisRoot: root(1), initialPolicyRoot: root(2), initialMembershipRoot: root(3), artifactManifestRoot: root(4),
     contracts: Object.keys(dependencies).map((role, i) => ({ role, address: `0x${String(i + 1).padStart(40, '0')}`, runtimeCodeHash: codeHash, dependencies: dependencies[role] })),
     storage: { retentionDays: 90, nodes: [
       { url: 'https://storage-a.example', identity: 'storage-a', keyFingerprint: 'key-a', independenceGroup: 'operator-a' },
@@ -61,6 +61,7 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
   try {
     const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
     assert.equal(result.schema, 'prf/network-bootstrap.v1');
+    assert.equal(result.artifactManifestRoot, root(4));
     assert.equal(result.verification.contractChecks.length, 11);
     assert.deepEqual(result.finality, { mode: 'tag', tag: 'finalized' });
     assert.equal(validateBootstrap(result), result);

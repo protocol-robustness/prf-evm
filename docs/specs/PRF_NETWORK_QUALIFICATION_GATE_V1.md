@@ -16,15 +16,19 @@ It also requires explicit no-real-funds and no-production-acceptance claims.
 
 The returned `qualified-testnet-pilot` receipt is emitted only when the supplied
 deployment, node, evidence, artifact-manifest, and reviewer verifiers all
-validate their inputs. The artifact-manifest verifier must establish that the
-complete root list is committed by the trusted bootstrap; the gate checks that
-every listed root has two replica receipts and rejects unlisted roots.
+validate their inputs. `scripts/artifact-manifest.mjs` verifies canonical
+manifest contents and root, and `bindArtifactManifestVerifier` resolves the
+bootstrap by its exact canonical SHA-256 root before checking its
+`artifactManifestRoot`. The gate checks that every listed root has two replica
+receipts and rejects unlisted roots. The bootstrap loader itself must be
+configured from an independently trusted source.
 The reviewer verifier must reconstruct the canonical full-bundle bytes, check
 that they match `qualificationRoot`, and verify the reviewer signature over
-that root. The helper does not implement those cryptographic or operational verifiers.
-Its tests use test doubles and prove only that missing, inconsistent, or
-unverified criteria fail closed. It cannot create an independent review or a
-Base Sepolia receipt.
+that root. Deployment, node, evidence, and reviewer verifiers remain injected
+and must be independently configured. Manifest tests establish local canonical
+root and bootstrap-binding behavior only; they do not establish a trusted
+bootstrap distribution, live replication, independent review, or a Base
+Sepolia receipt.
 
 Mandatory negative-test groups cover unauthorized updates; stale and competing
 checkpoints; duplicate signatures; duplicate operation effects; wrong domain

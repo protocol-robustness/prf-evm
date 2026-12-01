@@ -48,6 +48,7 @@ export function validateBootstrapCandidate(candidate) {
   requireRoot(candidate.prfGenesisRoot, 'prfGenesisRoot');
   requireRoot(candidate.initialPolicyRoot, 'initialPolicyRoot');
   requireRoot(candidate.initialMembershipRoot, 'initialMembershipRoot');
+  requireRoot(candidate.artifactManifestRoot, 'artifactManifestRoot');
   if (!Array.isArray(candidate.contracts) || candidate.contracts.length < REQUIRED_ROLES.length) throw new Error('bootstrap needs the full pinned foundation dependency closure');
   const contractAddresses = new Set();
   const contractRoles = new Set();
@@ -132,6 +133,7 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
     prfGenesisRoot: candidate.prfGenesisRoot,
     initialPolicyRoot: candidate.initialPolicyRoot,
     initialMembershipRoot: candidate.initialMembershipRoot,
+    artifactManifestRoot: candidate.artifactManifestRoot,
     contracts: candidate.contracts,
     storage: candidate.storage,
     headSources: candidate.headSources,

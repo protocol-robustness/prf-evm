@@ -42,7 +42,7 @@ function readVarint(bytes, offset) {
   throw new Error('truncated or oversized CID varint');
 }
 
-function cidRawSha256(cid) {
+export function cidRawSha256(cid) {
   const bytes = decodeBase32Cid(cid);
   const version = readVarint(bytes, 0);
   const codec = readVarint(bytes, version.offset);
@@ -59,8 +59,11 @@ function cidRawSha256(cid) {
 export function verifyArtifactBytes({ expectedArtifactRoot, expectedCid, expectedByteLength, expectedByteDigest, bytes }) {
   const body = Buffer.from(bytes);
   const actualDigest = sha256(body);
+  const expectedRoot = typeof expectedArtifactRoot === 'string' && expectedArtifactRoot.startsWith('sha256:')
+    ? expectedArtifactRoot.slice('sha256:'.length)
+    : expectedArtifactRoot;
   const failures = [];
-  if (actualDigest !== expectedArtifactRoot) failures.push('artifact root does not match SHA-256 of retrieved bytes');
+  if (actualDigest !== expectedRoot) failures.push('artifact root does not match SHA-256 of retrieved bytes');
   if (actualDigest !== expectedByteDigest) failures.push('byte digest does not match retrieved bytes');
   if (body.length !== expectedByteLength) failures.push('byte length does not match retrieved bytes');
   try {
@@ -83,7 +86,7 @@ export function makeRetrievalReceipt({ artifact, nodeIdentity, nodeKey, requestN
     : { verified: false, byteDigest: null, byteLength: null, failures: [`retrieval failed with HTTP status ${responseStatus}`] };
   return {
     schema: 'prf/artifact-retrieval-receipt.v1',
-    artifactRoot: artifact.artifactRoot,
+    artifactRoot: artifact.artifactRoot.startsWith('sha256:') ? artifact.artifactRoot : `sha256:${artifact.artifactRoot}`,
     cid: artifact.cid,
     byteLength: check.byteLength,
     byteDigest: check.byteDigest,

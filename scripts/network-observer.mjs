@@ -87,6 +87,7 @@ export function validateBootstrap(bootstrap) {
   if (!Number.isSafeInteger(bootstrap.startBlock) || bootstrap.startBlock < 1) throw new Error('startBlock must be a positive safe integer');
   if (!Number.isSafeInteger(bootstrap.chunkSize) || bootstrap.chunkSize < 1 || bootstrap.chunkSize > 10_000) throw new Error('chunkSize must be from 1 through 10000');
   normalizeHash(bootstrap.genesisBlockHash, 'genesisBlockHash');
+  if (typeof bootstrap.artifactManifestRoot !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(bootstrap.artifactManifestRoot)) throw new Error('bootstrap must pin a lowercase artifactManifestRoot');
   if (!Array.isArray(bootstrap.contracts) || bootstrap.contracts.length === 0) throw new Error('bootstrap must pin at least one event contract');
   const addresses = new Set();
   const roles = new Set();

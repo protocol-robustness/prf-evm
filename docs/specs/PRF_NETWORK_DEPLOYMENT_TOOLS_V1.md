@@ -35,6 +35,14 @@ independence, policy authorization, or availability. No candidate or public boot
 because there is no approved Base Sepolia deployment or authorized set of
 operator inputs.
 
+The candidate and generated `prf/network-bootstrap.v1` pin the complete
+`artifactManifestRoot`. It commits to `prf/artifact-manifest.v1`, whose
+canonical sorted entries bind each raw CIDv1 block CID, byte length, and
+SHA-256 digest. `scripts/artifact-manifest.mjs` reconstructs this root and can
+load the bootstrap by its exact canonical SHA-256 root before accepting the
+manifest. This establishes manifest completeness only when the bootstrap
+loader is independently trusted; it does not establish artifact availability.
+
 The generated `prf/network-bootstrap.v1` exposes the observer's required
 top-level fields (`chainId`, `genesisBlockHash`, `startBlock`, `chunkSize`,
 `finality`, and `contracts`), so it can be passed directly to

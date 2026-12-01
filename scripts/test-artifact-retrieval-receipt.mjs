@@ -97,6 +97,7 @@ test('retrieval receipt records an observation and fails closed on missing respo
     bytes: null,
   });
   assert.equal(receipt.schema, 'prf/artifact-retrieval-receipt.v1');
+  assert.equal(receipt.artifactRoot, `sha256:${artifact.artifactRoot}`);
   assert.equal(receipt.verificationResult, 'rejected');
   assert.match(receipt.limitation, /does not establish continuous or permanent availability/);
 });

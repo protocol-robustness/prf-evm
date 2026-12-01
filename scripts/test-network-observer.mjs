@@ -24,6 +24,7 @@ const bootstrap = () => ({
   schema: 'prf/network-observer-bootstrap.v1',
   chainId: '84532',
   genesisBlockHash: hash('1'),
+  artifactManifestRoot: 'sha256:' + '0'.repeat(64),
   startBlock: 1,
   chunkSize: 2,
   finality: { mode: 'tag', tag: 'finalized' },
@@ -38,7 +39,7 @@ test('bootstrap requires finality, chain genesis, and pinned contract code', () 
 
 test('bootstrap fingerprint is key-order independent and binds observer configuration', () => {
   const value = bootstrap();
-  const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
+  const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, artifactManifestRoot: value.artifactManifestRoot, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
   assert.equal(bootstrapFingerprint(value), bootstrapFingerprint(reordered));
   assert.notEqual(bootstrapFingerprint(value), bootstrapFingerprint({ ...value, chunkSize: value.chunkSize + 1 }));
 });
