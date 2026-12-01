@@ -108,8 +108,8 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     else if (method === 'eth_getCode') result = '0x6000';
     else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0, hashAtTwo), log(0, hashAtTwo)]; }
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2'), parentHash: hash('1') };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo, parentHash: hash('2') };
     else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x2', hash: hashAtTwo };
     else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
@@ -119,6 +119,7 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.deepEqual({ added: first.addedLogs, total: first.totalLogs, cursor: first.cursor.number }, { added: 1, total: 1, cursor: 2 });
     const persisted = JSON.parse(await readFile(statePath, 'utf8'));
     assert.equal(persisted.logs.length, 1);
+    assert.equal(persisted.lastSync.blockHeaderCoverage, 'complete-parent-linked-range; rpc-asserted');
     assert.match(persisted.lastSync.completeness, /independent witness reconstruction required/);
     const second = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });
     assert.equal(second.addedLogs, 0);
@@ -139,6 +140,33 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hash('d'));
   } finally {
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('sync rejects missing, misnumbered, or parent-disconnected finalized headers', async () => {
+  const cases = [
+    { name: 'missing', header: null, error: /block range is missing or misnumbered/ },
+    { name: 'misnumbered', header: { number: '0x2', hash: hash('2'), parentHash: hash('1') }, error: /block range is missing or misnumbered/ },
+    { name: 'parent-disconnected', header: { number: '0x1', hash: hash('2'), parentHash: hash('9') }, error: /missing or inconsistent parent link/ },
+  ];
+  for (const scenario of cases) {
+    const folder = await mkdtemp(join(tmpdir(), `prf-observer-block-${scenario.name}-`));
+    const statePath = join(folder, 'observer-state.json');
+    const rpc = async (_url, request) => {
+      const { method, params, id } = JSON.parse(request.body);
+      const result = method === 'eth_chainId' ? '0x14a34'
+        : method === 'eth_getCode' ? '0x6000'
+          : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { number: '0x0', hash: hash('1') }
+            : method === 'eth_getBlockByNumber' && params[0] === '0x1' ? scenario.header
+              : method === 'eth_getBlockByNumber' && params[0] === 'finalized' ? { number: '0x1', hash: hash('2') }
+                : null;
+      return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+    };
+    try {
+      await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }), scenario.error, scenario.name);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   }
 });
 

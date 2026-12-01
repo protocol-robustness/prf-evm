@@ -235,21 +235,27 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   if (target < BigInt(state.cursor.number)) throw new Error('finality head moved behind persisted cursor');
   const added = [];
   let from = BigInt(state.cursor.number) + 1n;
+  let expectedParentHash = state.cursor.hash;
+  const canonicalBlockHashes = new Map();
   while (from <= target) {
     const to = from + BigInt(bootstrap.chunkSize) - 1n < target ? from + BigInt(bootstrap.chunkSize) - 1n : target;
+    for (let blockNumber = from; blockNumber <= to; blockNumber += 1n) {
+      const block = await rpc('eth_getBlockByNumber', [hex(blockNumber), false]);
+      if (!block || quantity(block.number, 'canonical block number') !== blockNumber) throw new Error('canonical block range is missing or misnumbered');
+      const blockHash = normalizeHash(block.hash, 'canonical block hash');
+      const parentHash = normalizeHash(block.parentHash, 'canonical block parent hash');
+      if (parentHash !== expectedParentHash) throw new Error('canonical block range has a missing or inconsistent parent link');
+      canonicalBlockHashes.set(blockNumber, blockHash);
+      expectedParentHash = blockHash;
+    }
     const rangeLogs = [];
     for (const contract of bootstrap.contracts) {
       rangeLogs.push(...await rpc('eth_getLogs', [{ address: contract.address, fromBlock: hex(from), toBlock: hex(to) }]));
     }
     const normalized = normalizeLogs(rangeLogs, contractsByAddress, from, to);
-    const hashes = new Map();
     for (const log of normalized) {
       const blockNumber = quantity(log.blockNumber, 'log.blockNumber');
-      if (!hashes.has(blockNumber)) {
-        const block = await rpc('eth_getBlockByNumber', [hex(blockNumber), false]);
-        if (!block || normalizeHash(block.hash, 'canonical block hash') !== log.blockHash) throw new Error('log does not match the canonical block hash');
-        hashes.set(blockNumber, true);
-      }
+      if (canonicalBlockHashes.get(blockNumber) !== log.blockHash) throw new Error('log does not match the canonical block hash');
       added.push(log);
     }
     from = to + 1n;
@@ -266,6 +272,7 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
       toBlock: Number(target),
       observedAt: new Date().toISOString(),
       queriedContractRoles: bootstrap.contracts.map(({ role }) => role),
+      blockHeaderCoverage: 'complete-parent-linked-range; rpc-asserted',
       completeness: 'rpc-asserted; independent witness reconstruction required',
     },
   };
