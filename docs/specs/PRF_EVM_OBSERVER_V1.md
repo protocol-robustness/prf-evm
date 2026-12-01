@@ -14,6 +14,7 @@ The operator supplies a `prf/network-observer-bootstrap.v1` JSON file with:
   "schema": "prf/network-observer-bootstrap.v1",
   "chainId": "84532",
   "genesisBlockHash": "0x<64 hex digits>",
+  "artifactManifestRoot": "sha256:<64 lowercase hex digits>",
   "startBlock": 1,
   "chunkSize": 500,
   "finality": { "mode": "tag", "tag": "finalized" },
@@ -53,6 +54,16 @@ requires replay from the trusted bootstrap; it does not silently roll back or
 rewrite history. The state includes an explicit
 `rpc-asserted; independent witness reconstruction required` completeness label.
 
+`scripts/network-operation-replay.mjs` independently reduces the observer's
+ordered logs for the pinned operations contract. It recomputes each submission
+ID from genesis, chain, contract, and event fields; preserves pending
+submissions; binds terminal events to the submitted policy; and checks the
+deterministic expiry and cancellation evidence roots. It rejects duplicate
+effects and unordered log ranges and emits a deterministic lifecycle root.
+This projection does not verify the external policy authorization behind
+accepted, rejected, or cancelled dispositions, prove RPC log completeness,
+reconstruct registry/policy state, or certify a checkpoint.
+
 To rebuild after a detected cursor reorg, pass `--rebuild`. The observer first
 rechecks the configured RPC identity, moves the old state file to a unique
 `.reorg-<timestamp>` archive, then replays from the configured bootstrap anchor.
@@ -77,9 +88,9 @@ requires a separately secured transport.
 
 An RPC endpoint can omit logs while returning a self-consistent block hash. The
 observer does not prove log completeness from receipts, verify the PRF event
-manifest, decode registry/operation/ratification events into canonical state,
-replay policy and membership from trusted predecessors, or emit certified
-checkpoints. The pinned PRF Clojure checkpoint verifier and PRO-94 head
+manifest, decode registry or ratification events into canonical state, replay
+policy and membership from trusted predecessors, coordinate checkpoints, or
+emit certified checkpoints. The pinned PRF Clojure checkpoint verifier and PRO-94 head
 observation adapter remain the canonical replay and observation components;
 they are in a separate repository and are not vendored or modified here. A
 fresh second observer must independently reconstruct the same state, manifest,
