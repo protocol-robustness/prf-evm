@@ -10,6 +10,28 @@ function bytes(value) {
   return Buffer.from(value);
 }
 
+function utf8(value, name) {
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) throw new Error(`${name} contains invalid UTF-16`);
+      index += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) throw new Error(`${name} contains invalid UTF-16`);
+  }
+  return Buffer.from(value, 'utf8');
+}
+
+export function parseCheckpointUint64(value, name = 'checkpoint integer') {
+  let integer;
+  if (typeof value === 'bigint') integer = value;
+  else if (typeof value === 'number' && Number.isSafeInteger(value)) integer = BigInt(value);
+  else if (typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)) integer = BigInt(value);
+  else throw new Error(`${name} must be an exact non-negative integer`);
+  if (integer < 0n || integer > UINT64_MAX) throw new Error(`${name} is outside uint64`);
+  return integer;
+}
+
 function varuint(value) {
   let remaining = BigInt(value);
   if (remaining < 0n) throw new Error('varuint cannot encode a negative value');
@@ -24,7 +46,7 @@ function varuint(value) {
 }
 
 function typedString(value) {
-  const raw = bytes(value);
+  const raw = utf8(value, 'checkpoint string');
   return Buffer.concat([Buffer.from([0x20]), varuint(raw.length), raw]);
 }
 
@@ -34,8 +56,7 @@ function typedKeyword(value) {
 }
 
 function typedInteger(value) {
-  const integer = BigInt(value);
-  if (integer < 0n || integer > UINT64_MAX) throw new Error('checkpoint integer is outside uint64');
+  const integer = parseCheckpointUint64(value);
   return Buffer.concat([Buffer.from([0x10]), varuint(integer * 2n)]);
 }
 
@@ -69,10 +90,10 @@ function rootString(root) {
 
 function canonicalBody(checkpoint) {
   if (!checkpoint || typeof checkpoint !== 'object' || Array.isArray(checkpoint)) throw new Error('checkpoint must be an object');
-  const epoch = BigInt(checkpoint.epoch);
-  const resultingEpoch = BigInt(checkpoint.resultingEpoch);
-  const sequence = BigInt(checkpoint.sequence);
-  const eventCount = BigInt(checkpoint.eventCount);
+  const epoch = parseCheckpointUint64(checkpoint.epoch, 'epoch');
+  const resultingEpoch = parseCheckpointUint64(checkpoint.resultingEpoch, 'resultingEpoch');
+  const sequence = parseCheckpointUint64(checkpoint.sequence, 'sequence');
+  const eventCount = parseCheckpointUint64(checkpoint.eventCount, 'eventCount');
   const predecessor = normalizeRoot(checkpoint.predecessorRoot, 'predecessorRoot', { allowZero: true });
   if (!Array.isArray(checkpoint.frontierRoots)) throw new Error('frontierRoots must be an array');
   const frontier = checkpoint.frontierRoots.map((root) => normalizeRoot(root, 'frontier root'));
@@ -81,6 +102,8 @@ function canonicalBody(checkpoint) {
   }
   if (typeof checkpoint.proposerId !== 'string' || checkpoint.proposerId.length === 0) throw new Error('proposerId must be non-empty');
   if (typeof checkpoint.claimedTime !== 'string') throw new Error('claimedTime must be a string');
+  utf8(checkpoint.proposerId, 'proposerId');
+  utf8(checkpoint.claimedTime, 'claimedTime');
 
   const entries = [
     ['checkpoint/schema', typedString('network-checkpoint.v1')],
@@ -107,8 +130,11 @@ function canonicalBody(checkpoint) {
 
 export function computeCheckpointRoot(checkpoint) {
   const predecessor = normalizeRoot(checkpoint.predecessorRoot, 'predecessorRoot', { allowZero: true });
-  if (BigInt(checkpoint.sequence) === 0n) {
-    if (BigInt(checkpoint.epoch) !== BigInt(checkpoint.resultingEpoch) || predecessor !== `0x${'0'.repeat(64)}`) {
+  const sequence = parseCheckpointUint64(checkpoint.sequence, 'sequence');
+  const epoch = parseCheckpointUint64(checkpoint.epoch, 'epoch');
+  const resultingEpoch = parseCheckpointUint64(checkpoint.resultingEpoch, 'resultingEpoch');
+  if (sequence === 0n) {
+    if (epoch !== resultingEpoch || predecessor !== `0x${'0'.repeat(64)}`) {
       throw new Error('genesis checkpoint must have no predecessor and an unchanged epoch');
     }
   } else if (predecessor === `0x${'0'.repeat(64)}`) {

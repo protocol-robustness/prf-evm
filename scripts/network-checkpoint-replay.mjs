@@ -1,4 +1,4 @@
-import { computeCheckpointRoot, computeFrontierManifestRoot } from './network-checkpoint-verify.mjs';
+import { computeCheckpointRoot, computeFrontierManifestRoot, parseCheckpointUint64 } from './network-checkpoint-verify.mjs';
 
 const ZERO_ROOT = `0x${'0'.repeat(64)}`;
 const normalizeRoot = (value, name) => {
@@ -9,7 +9,7 @@ const sameRoot = (left, right, name) => {
   if (normalizeRoot(left, name) !== normalizeRoot(right, name)) throw new Error(`${name} differs between event and stored checkpoint`);
 };
 const sameUint = (left, right, name) => {
-  if (BigInt(left) !== BigInt(right)) throw new Error(`${name} differs between event and stored checkpoint`);
+  if (parseCheckpointUint64(left, `event ${name}`) !== parseCheckpointUint64(right, `checkpoint ${name}`)) throw new Error(`${name} differs between event and stored checkpoint`);
 };
 
 function verifyEventBody(event, checkpoint) {
@@ -37,7 +37,7 @@ function verifyEventBody(event, checkpoint) {
 export function replayCheckpointCertificates({ events, initialCheckpointRoot, initialSequence = 0 }) {
   if (!Array.isArray(events)) throw new Error('events must be an array');
   let headRoot = normalizeRoot(initialCheckpointRoot, 'initialCheckpointRoot');
-  let sequence = BigInt(initialSequence);
+  let sequence = parseCheckpointUint64(initialSequence, 'initialSequence');
   if (sequence < 0n || sequence >= (1n << 64n)) throw new Error('initialSequence is outside uint64');
   const seenRoots = new Set([headRoot]);
   const verified = [];
@@ -49,7 +49,7 @@ export function replayCheckpointCertificates({ events, initialCheckpointRoot, in
     const root = verifyEventBody(event, event.checkpoint);
     if (seenRoots.has(root)) throw new Error(`duplicate checkpoint root ${root}`);
     const predecessor = normalizeRoot(event.predecessorRoot, 'event.predecessorRoot');
-    const actualSequence = BigInt(event.sequence);
+    const actualSequence = parseCheckpointUint64(event.sequence, 'event sequence');
     if (predecessor !== headRoot) throw new Error(`checkpoint ${root} does not extend the current replay head`);
     if (actualSequence !== sequence + 1n) throw new Error(`checkpoint sequence gap: expected ${sequence + 1n}, got ${actualSequence}`);
     if (predecessor === ZERO_ROOT) throw new Error('checkpoint chain cannot transition from a zero predecessor');

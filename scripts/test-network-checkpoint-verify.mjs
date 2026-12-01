@@ -23,3 +23,8 @@ test('checkpoint verification rejects unsorted and duplicate frontiers', () => {
 test('checkpoint verification rejects invalid predecessor shape', () => {
   assert.throws(() => computeCheckpointRoot({ ...vector, predecessorRoot: `0x${'0'.repeat(64)}` }), /must have a predecessor/);
 });
+
+test('checkpoint verification rejects imprecise JSON integers and invalid UTF-16 strings', () => {
+  assert.throws(() => computeCheckpointRoot({ ...vector, eventCount: Number.MAX_SAFE_INTEGER + 1 }), /exact non-negative integer/);
+  assert.throws(() => computeCheckpointRoot({ ...vector, proposerId: '\ud800' }), /invalid UTF-16/);
+});
