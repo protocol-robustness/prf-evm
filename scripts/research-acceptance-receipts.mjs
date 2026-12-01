@@ -16,6 +16,14 @@ function verifierAccepted(result) {
   return result === true || (result !== null && typeof result === 'object' && result.valid === true);
 }
 
+function receiptVerifierAccepted(result, receiptRoot, category, targetRoot, policyRoot) {
+  return result !== null && typeof result === 'object' && result.valid === true
+    && result.receiptRoot === receiptRoot
+    && result.category === category
+    && result.targetRoot === targetRoot
+    && result.policyRoot === policyRoot;
+}
+
 function uniqueRoots(values, name, { allowEmpty = false } = {}) {
   if (!Array.isArray(values) || (!allowEmpty && values.length === 0)) throw new Error(`${name} must be ${allowEmpty ? 'an array' : 'a non-empty array'}`);
   for (const value of values) requireRoot(value, name);
@@ -80,19 +88,20 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
     requireRoot(receiptRoot, `supportingReceiptRoots.${category}`);
     const verified = await verifyReceipt(receiptRoot, { category, targetRoot, policyRoot });
     if (category === 'checkpoint') {
-      if (verified === true || verified?.valid !== true || verified.checkpointRoot !== input.currentCheckpointRoot) unresolved.push(category);
+      if (!receiptVerifierAccepted(verified, receiptRoot, category, targetRoot, policyRoot) || verified.checkpointRoot !== input.currentCheckpointRoot) unresolved.push(category);
       else support[category] = receiptRoot;
-    } else if (verified !== true && verified?.valid !== true) unresolved.push(category);
+    } else if (!receiptVerifierAccepted(verified, receiptRoot, category, targetRoot, policyRoot)) unresolved.push(category);
     else support[category] = receiptRoot;
   }
   if (input.applicabilityAssessmentRoot) {
     const root = requireRoot(input.applicabilityAssessmentRoot, 'applicabilityAssessmentRoot');
     const verified = await verifyReceipt(root, { category: 'applicabilityAssessment', targetRoot, policyRoot });
-    if (verified?.valid === true && verified.outcome === 'current-observed' && verified.subjectRoot === targetRoot && verified.assessmentPolicyRoot === policyRoot && verified.asOfCheckpointRoot === input.currentCheckpointRoot) support.applicabilityAssessment = root;
+    if (receiptVerifierAccepted(verified, root, 'applicabilityAssessment', targetRoot, policyRoot) && verified.outcome === 'current-observed' && verified.subjectRoot === targetRoot && verified.assessmentPolicyRoot === policyRoot && verified.asOfCheckpointRoot === input.currentCheckpointRoot) support.applicabilityAssessment = root;
     else unresolved.push('applicabilityAssessment');
   } else unresolved.push('applicabilityAssessment');
   for (const root of new Set(evidenceRoots)) {
-    if (!verifierAccepted(await verifyReceipt(root, { category: 'evidence', targetRoot, policyRoot }))) unresolved.push(`evidence:${root}`);
+    const verified = await verifyReceipt(root, { category: 'evidence', targetRoot, policyRoot });
+    if (!receiptVerifierAccepted(verified, root, 'evidence', targetRoot, policyRoot)) unresolved.push(`evidence:${root}`);
   }
 
   const outcome = ratification.status !== 'accepted'

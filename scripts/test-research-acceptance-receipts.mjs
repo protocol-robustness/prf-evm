@@ -28,12 +28,13 @@ const verifyRatification = async (_artifact, context) => ({
   policyAuthorityVerified: true, operationalAuthority: false, root: root(50),
 });
 const verifyReceipt = async (receiptRoot, { category, targetRoot, policyRoot }) => {
-  if (category === 'checkpoint') return { valid: true, checkpointRoot: root(41) };
+  const binding = { valid: true, receiptRoot, category, targetRoot, policyRoot };
+  if (category === 'checkpoint') return { ...binding, checkpointRoot: root(41) };
   if (category === 'applicabilityAssessment') return {
-    valid: true, outcome: 'current-observed', subjectRoot: targetRoot,
+    ...binding, outcome: 'current-observed', subjectRoot: targetRoot,
     assessmentPolicyRoot: policyRoot, asOfCheckpointRoot: root(41),
   };
-  return true;
+  return binding;
 };
 
 test('composes exact target and policy, verifies receipt references, and retains dissent/challenges', async () => {
@@ -90,7 +91,7 @@ test('ratification and evidence verifier verdicts require explicit positive resu
   const positiveObject = await composeResearchAcceptanceReceipt(input(), {
     verifyRatification,
     verifyReceipt: async (receiptRoot, context) => context.category === 'evidence'
-      ? { valid: true }
+      ? { valid: true, receiptRoot, category: context.category, targetRoot: context.targetRoot, policyRoot: context.policyRoot }
       : verifyReceipt(receiptRoot, context),
   });
   assert.equal(positiveObject.outcome, 'policy-scoped-accepted');
@@ -102,6 +103,20 @@ test('ratification and evidence verifier verdicts require explicit positive resu
   });
   assert.equal(negativeObject.outcome, 'finding-pending-qualification');
   assert.ok(negativeObject.unresolvedPrerequisites.some((item) => item.startsWith('evidence:')));
+});
+
+test('supporting and evidence receipts must bind their exact root, category, target, and policy', async () => {
+  const mismatched = await composeResearchAcceptanceReceipt(input(), {
+    verifyRatification,
+    verifyReceipt: async (receiptRoot, context) => ({
+      ...await verifyReceipt(receiptRoot, context),
+      receiptRoot: root(999),
+    }),
+  });
+  assert.equal(mismatched.outcome, 'finding-pending-qualification');
+  assert.ok(mismatched.unresolvedPrerequisites.includes('publication'));
+  assert.ok(mismatched.unresolvedPrerequisites.includes('applicabilityAssessment'));
+  assert.ok(mismatched.unresolvedPrerequisites.some((item) => item.startsWith('evidence:')));
 });
 
 test('current applicability requires two verifier-approved independent source groups', async () => {
