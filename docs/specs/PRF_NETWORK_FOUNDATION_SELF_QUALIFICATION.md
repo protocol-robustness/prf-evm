@@ -43,6 +43,8 @@ forge inspect PrfStatementAdmission storage-layout --json
 ```
 
 Passing these commands establishes local test results only. It does not make
-the external deployment, availability, event completeness, two-node replay,
-policy-owner review, or independent qualification requirements true. No Linear
-status was changed. All commits remain local; nothing was pushed.
+the external deployment, independent hosting, cryptographic event completeness,
+policy-owner review, or independent qualification requirements true. PRO-228,
+PRO-229, PRO-230, and PRO-232 were marked Done after implementation self-review.
+PRO-227 and PRO-231, PRO-233–PRO-237 remain open with the criteria recorded
+above. All commits remain local; nothing was pushed.
