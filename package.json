@@ -23,7 +23,7 @@
     "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate",
     "availability:test": "node --test scripts/test-artifact-retrieval-receipt.mjs scripts/test-artifact-manifest.mjs scripts/test-artifact-car.mjs",
     "availability:verify-car": "node scripts/artifact-car.mjs",
-    "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs",
+    "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs scripts/test-network-observer-replicas.mjs",
     "network-checkpoint:test": "node --test scripts/test-network-checkpoint-verify.mjs scripts/test-network-checkpoint-replay.mjs",
     "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs scripts/test-pinned-prf-ratification-verifier.mjs",
     "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs",
