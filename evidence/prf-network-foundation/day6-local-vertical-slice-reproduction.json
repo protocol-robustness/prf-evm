@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-vertical-slice-evidence.v1",
   "scope": "two isolated local Forge EVM executions",
-  "sourceRevision": "3eda5a9da81f2b81312b6eebd804110f868dea28",
+  "sourceRevision": "a03da5aabe0bc8573da9ca331e19a599f1101c6c",
   "command": "pnpm network-vertical-slice:repro",
   "sourceArtifacts": {
     "runner": {
@@ -10,11 +10,11 @@
     },
     "foundryScenario": {
       "path": "test/PrfNetworkVerticalSlice.t.sol",
-      "sha256": "149a228d95afc2a491c76d3a3bf9ebf7a914af161f458e7c5eedd4ebd0221469"
+      "sha256": "19f646b32be925e13932c7306f14bb3c7e734e270d35f78c981fa4a6507060aa"
     },
     "packageManifest": {
       "path": "package.json",
-      "sha256": "eb2277a9e8f9a423960184e80e93de89b14759ab04fe3f586e6c886b0a1c0685"
+      "sha256": "6bce95b68448887d0ff507e8e97dd99cf8fabac2a0f5df89d5d9b015f71f079b"
     }
   },
   "runs": [
@@ -24,7 +24,7 @@
       "operationId": "0x55f12eb078d9a672f14c4268f237d1b46d1699ab7cabfcc9b92a6de5b46cbcb2",
       "dispositionRoot": "0x06064a5efb389d48f37bb59232bb8b76516a324c110fb2dc1938c582b20ff35e",
       "allocationRoot": "0x435d04a26a2fd7aa9ce3e07f5a141781bf1391418dd8b8bf3ae7bd5ecf00a690",
-      "checkpointRoot": "0x10530b629df518149beb2cdd90fcad80de35706c98812bfce43d84ee606428ea"
+      "checkpointRoot": "0xf087e5d5026a30bdbb39ecf3c2cda8e7957f91261203dc0554a6a63e8bf7963c"
     },
     {
       "label": "forge-process-b",
@@ -32,7 +32,7 @@
       "operationId": "0x55f12eb078d9a672f14c4268f237d1b46d1699ab7cabfcc9b92a6de5b46cbcb2",
       "dispositionRoot": "0x06064a5efb389d48f37bb59232bb8b76516a324c110fb2dc1938c582b20ff35e",
       "allocationRoot": "0x435d04a26a2fd7aa9ce3e07f5a141781bf1391418dd8b8bf3ae7bd5ecf00a690",
-      "checkpointRoot": "0x10530b629df518149beb2cdd90fcad80de35706c98812bfce43d84ee606428ea"
+      "checkpointRoot": "0xf087e5d5026a30bdbb39ecf3c2cda8e7957f91261203dc0554a6a63e8bf7963c"
     }
   ],
   "matchedRoots": [
@@ -42,9 +42,13 @@
     "allocationRoot",
     "checkpointRoot"
   ],
+  "policyRevisionCheck": {
+    "oldAcceptedOperationRemainsReadable": true,
+    "newSubmissionAgainstSupersededV1Rejected": true
+  },
   "limitations": [
     "Forge processes create isolated local EVM executions, not independently operated network nodes.",
     "The scenario uses a no-op SP1 verifier, policy and checkpoint-authority mocks, synthetic event/state roots, and one-member checkpoint authority.",
-    "No researcher ratification, public bootstrap replay, or independent reviewer signature is established."
+    "No researcher ratification, public bootstrap replay, generic applicability artifact, or independent reviewer signature is established."
   ]
 }
