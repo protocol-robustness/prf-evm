@@ -28,6 +28,7 @@
     "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs scripts/test-pinned-prf-ratification-verifier.mjs",
     "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs",
     "network-vertical-slice:test": "forge test --match-path test/PrfNetworkVerticalSlice.t.sol",
+    "network-vertical-slice:repro": "node scripts/reproduce-network-vertical-slice.mjs",
     "network-qualification:test": "node --test scripts/test-network-qualification-gate.mjs"
   },
   "devDependencies": {
