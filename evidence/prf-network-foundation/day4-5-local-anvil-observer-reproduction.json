@@ -1,16 +1,24 @@
 {
   "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
   "scope": "two local Anvil chains with separate observer processes",
-  "sourceRevision": "a343fceb8cca9699a236f3a6287ce9b2cf368a66",
+  "sourceRevision": "40e71ad3f29bd1cd02e115ce93681d05d04e0d50",
   "command": "pnpm network-observer:local-anvil-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-anvil-observer-replication.mjs",
-      "sha256": "3045324eab03948732666631baedc9d3131fd2eff75d930a8d60e36a6f942dc1"
+      "sha256": "6df79670f75e1b2eadaa9a361589a9618a0807f2154358f036745cc930a85179"
     },
     "observer": {
       "path": "scripts/network-observer.mjs",
-      "sha256": "ea8d24f67e479792c8fa43685258f74dd8a72e970af428df5e779911b5a0e0f7"
+      "sha256": "2c1b2a11bb5e8204868709e9d0661e085f8a7e8c2cc6ef53375ecd588c9c4144"
+    },
+    "executionProof": {
+      "path": "scripts/ethereum-execution-proof.mjs",
+      "sha256": "30d5b4aa087b181fbab72a5d34c9c7fe452fea9093c89adca5330b94a4645c26"
+    },
+    "keccak": {
+      "path": "scripts/ethereum-keccak.mjs",
+      "sha256": "f3b5918c58d5f093f5e57de5f4f9276f96ba764ba55481045733fb7994b19195"
     },
     "fixture": {
       "path": "test/fixtures/PrfNetworkObserverReplicaFixture.sol",
@@ -18,7 +26,7 @@
     },
     "packageManifest": {
       "path": "package.json",
-      "sha256": "6bce95b68448887d0ff507e8e97dd99cf8fabac2a0f5df89d5d9b015f71f079b"
+      "sha256": "a2edd0625f6960d6adac1ae889baa8529f707f9cf7099e059a9dc392cbb143e8"
     }
   },
   "result": {
@@ -35,11 +43,14 @@
     "eventCount": 2,
     "observerStateRoot": "sha256:a752b9c3f83f355fe9dedbc465f732ceec55246bbda6e0af2e55373464e7c0be",
     "rootAgreement": true,
-    "transactionReceiptCrossCheck": true
+    "headerHashVerification": true,
+    "transactionsTrieRootVerification": true,
+    "receiptsTrieRootVerification": true,
+    "ethGetLogsReceiptCrossCheck": true
   },
   "limitations": [
     "The two Anvil chains and observers ran on one host; this is not evidence of independent operators.",
     "Source identities are local declarations and are not authenticated.",
-    "eth_getLogs, block transactions, and transaction receipts all come from their RPC provider; comparing them does not provide a receipt-trie inclusion proof or an independent finalized EVM event proof."
+    "The observer verifies transaction and receipt roots against hash-checked headers, but it does not verify Ethereum consensus finality or independently authenticate canonical source identity."
   ]
 }
