@@ -1,12 +1,12 @@
 {
   "schema": "prf/network-foundation-local-kubo-evidence.v1",
   "scope": "same-host local process reproduction",
-  "sourceRevision": "09f70f9b0861acafd094132d06209cee986f4553",
+  "sourceRevision": "533fd2b633438d4f07f168f36f13b6d30aa0ed0e",
   "command": "pnpm availability:local-kubo-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-kubo-replication.mjs",
-      "sha256": "6b47602734e8fb1f3ada57a02d137a1ce77dfe44a973cfc1ec9544dedf148557"
+      "sha256": "18fe5e4ad490f63916c0165b3f515ee3ed7ca1b8b8e65b1afec8c180780787a8"
     },
     "car": {
       "path": "test/fixtures/prf-artifact-dag-pb-v1.car",
@@ -19,7 +19,7 @@
   },
   "observation": {
     "kuboVersion": "ipfs version 0.9.0",
-    "nodeProcesses": 3,
+    "nodeProcesses": 4,
     "separateRepositoryPaths": true,
     "originNodeStoppedBeforeFreshClientFetch": true,
     "artifactManifestRoot": "sha256:04907c0326e0119e77173eab463f75450e67cb7bc0ec578d82b294820a389937",
@@ -28,11 +28,15 @@
     ],
     "verifiedBlocks": 3,
     "tamperRejected": true,
-    "result": "Node B fetched and pinned the CAR closure over local Bitswap. After node A stopped, a fresh third Kubo repository fetched from node B, pinned the closure, and exported a verified CAR; tampered bytes and a missing block section were rejected.",
-    "missingBlockRejected": true
+    "result": "Node B fetched and pinned the CAR closure over local Bitswap. Separate empty clients retrieved and verified it from node B with node A stopped, then from node A with node B stopped; tampered bytes and a missing block section were rejected.",
+    "missingBlockRejected": true,
+    "replicaStoppedBeforeSecondFreshClientFetch": true,
+    "freshClients": 2,
+    "replicaBServedWithOriginOffline": true,
+    "originServedWithReplicaOffline": true
   },
   "limitations": [
-    "All three Kubo processes and repositories ran on one host.",
+    "All four Kubo processes and repositories ran on one host.",
     "This does not establish independent operators, production storage, retention, signed node identities, or deployed availability.",
     "The CAR verifier checks raw and dag-pb block closure; it does not decode UnixFS file semantics."
   ]
