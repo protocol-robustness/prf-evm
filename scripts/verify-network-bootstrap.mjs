@@ -114,13 +114,15 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
   if (!dryRun && !outputPath) throw new Error('outputPath is required outside dry-run mode');
   let id = 0;
   const rpc = async (method, params) => {
+    const requestId = ++id;
     const response = await fetchImpl(rpcUrl, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new Error(`RPC HTTP ${response.status} for ${method}`);
     const result = await response.json();
+    if (result?.jsonrpc !== '2.0' || result.id !== requestId) throw new Error(`RPC ${method} failed: response version or ID does not match request`);
     if (result.error || !Object.hasOwn(result, 'result')) throw new Error(`RPC ${method} failed: ${result.error?.message ?? 'invalid response'}`);
     return result.result;
   };

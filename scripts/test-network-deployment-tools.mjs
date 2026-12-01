@@ -62,11 +62,11 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
   const directory = await mkdtemp(join(tmpdir(), 'prf-bootstrap-'));
   const outputPath = join(directory, 'bootstrap.json');
   const fetchImpl = async (_url, request) => {
-    const { method, params } = JSON.parse(request.body);
+    const { method, params, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
       : method === 'eth_getBlockByNumber' ? { hash: hash('1') }
         : method === 'eth_getCode' ? '0x6000' : null;
-    return { ok: true, json: async () => ({ result }) };
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
     const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
@@ -90,11 +90,11 @@ test('bootstrap refuses wrong RPC genesis or runtime bytecode', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prf-bootstrap-negative-'));
   const outputPath = join(directory, 'bootstrap.json');
   const fetchImpl = async (_url, request) => {
-    const { method } = JSON.parse(request.body);
+    const { method, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
       : method === 'eth_getBlockByNumber' ? { hash: hash('2') }
         : method === 'eth_getCode' ? '0x6000' : null;
-    return { ok: true, json: async () => ({ result }) };
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
     await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /genesis block hash differs/);
@@ -109,16 +109,29 @@ test('relay is network-pinned and idempotently returns known transactions', asyn
   let submitted = false;
   let sends = 0;
   const fetchImpl = async (_url, request) => {
-    const { method } = JSON.parse(request.body);
+    const { method, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
       : method === 'eth_getTransactionReceipt' ? null
         : method === 'eth_getTransactionByHash' ? submitted ? { hash: transactionHash } : null
           : method === 'eth_sendRawTransaction' ? (submitted = true, sends += 1, transactionHash) : null;
-    return { ok: true, json: async () => ({ result }) };
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   assert.deepEqual(await relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), { status: 'submitted', transactionHash });
   assert.deepEqual(await relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), { status: 'already-known', transactionHash });
   assert.equal(sends, 1);
   await assert.rejects(relaySignedTransaction({ intent: { ...intent, expectedTransactionHash: hash('e') }, rpcUrl: 'http://rpc.test', fetchImpl }), /hash differs/);
   await assert.rejects(relaySignedTransaction({ intent: { ...intent, expectedChainId: '1' }, rpcUrl: 'http://rpc.test', fetchImpl }), /chain ID mismatch/);
+});
+
+test('bootstrap rejects JSON-RPC responses for a different request ID or version', async () => {
+  const wrongId = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: id + 1, result: '0x14a34' }) };
+  };
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl: wrongId }), /response version or ID does not match request/);
+  const wrongVersion = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '1.0', id, result: '0x14a34' }) };
+  };
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl: wrongVersion }), /response version or ID does not match request/);
 });
