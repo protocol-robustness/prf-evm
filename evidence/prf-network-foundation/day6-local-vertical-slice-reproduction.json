@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-vertical-slice-evidence.v1",
   "scope": "two isolated local Forge EVM executions",
-  "sourceRevision": "1526b62110d229e634d6ae1eb04db22cb353ffce",
+  "sourceRevision": "22c7a335db4a34977de9fdd8e958ea2ca3dd983e",
   "command": "pnpm network-vertical-slice:repro",
   "sourceArtifacts": {
     "runner": {
@@ -10,7 +10,7 @@
     },
     "foundryScenario": {
       "path": "test/PrfNetworkVerticalSlice.t.sol",
-      "sha256": "47324fc92a2bffebe1e3de93960b9a57f35bfe8d346c2f82799def7f6e19b844"
+      "sha256": "7a4fd04879c6535533fa61301384a2bc24e437e7b72561cc92cb4346cee2cf51"
     },
     "packageManifest": {
       "path": "package.json",
@@ -48,7 +48,8 @@
   },
   "syntheticProofCheck": {
     "alteredProofRejected": true,
-    "method": "deterministic digest over verifier key and public values; not a cryptographic SP1 proof"
+    "method": "deterministic digest over verifier key and public values; not a cryptographic SP1 proof",
+    "alteredPublicValuesRejected": true
   },
   "limitations": [
     "Forge processes create isolated local EVM executions, not independently operated network nodes.",
