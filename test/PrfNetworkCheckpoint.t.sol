@@ -144,6 +144,30 @@ contract PrfNetworkCheckpointTest is Test {
         signatures[1] = _sign(cp, KEY_B);
     }
 
+    function _createNestedConflicts()
+        private
+        returns (bytes32 branchRoot, bytes32 firstChildRoot, bytes32 competingChildRoot)
+    {
+        IPrfNetworkCheckpoint.Checkpoint memory branch =
+            _candidate(1, INITIAL_CHECKPOINT, keccak256("nested-branch-a"));
+        branchRoot = checkpoints.propose(branch, _twoSignatures(branch));
+
+        IPrfNetworkCheckpoint.Checkpoint memory firstChild =
+            _candidate(2, branchRoot, keccak256("nested-child-a"));
+        firstChildRoot = checkpoints.propose(firstChild, _twoSignatures(firstChild));
+
+        IPrfNetworkCheckpoint.Checkpoint memory competingChild =
+            _candidate(2, branchRoot, keccak256("nested-child-b"));
+        competingChildRoot = checkpoints.computeCheckpointRoot(competingChild);
+        checkpoints.propose(competingChild, _twoSignatures(competingChild));
+
+        IPrfNetworkCheckpoint.Checkpoint memory competingBranch =
+            _candidate(1, INITIAL_CHECKPOINT, keccak256("nested-branch-b"));
+        checkpoints.propose(competingBranch, _twoSignatures(competingBranch));
+        (bytes32 head,) = checkpoints.canonicalHead();
+        assertEq(head, bytes32(0));
+    }
+
     function testCertifiedCheckpointExtendsPinnedGenesisAndPersistsEndorsements() public {
         IPrfNetworkCheckpoint.Checkpoint memory cp = _candidate(1, INITIAL_CHECKPOINT, keccak256("state-1"));
         bytes32 root = checkpoints.propose(cp, _twoSignatures(cp));
@@ -239,6 +263,48 @@ contract PrfNetworkCheckpointTest is Test {
         assertEq(head, descendantRoot);
         assertEq(sequence, 2);
         assertEq(checkpoints.checkpoint(competingRoot).sequence, 1);
+    }
+
+    function testNestedConflictsKeepHeadClosedUntilBothDecisionsResolve() public {
+        (bytes32 branchRoot,, bytes32 selectedChildRoot) = _createNestedConflicts();
+
+        bytes32 childResolution =
+            sha256(abi.encodePacked("prf.checkpoint-conflict-resolution.v1", branchRoot, selectedChildRoot));
+        authority.setAuthorizedRoot(childResolution);
+        checkpoints.resolveConflict(branchRoot, selectedChildRoot, hex"05");
+        (bytes32 head, uint64 sequence) = checkpoints.canonicalHead();
+        assertEq(head, bytes32(0));
+        assertEq(sequence, 0);
+
+        bytes32 branchResolution =
+            sha256(abi.encodePacked("prf.checkpoint-conflict-resolution.v1", INITIAL_CHECKPOINT, branchRoot));
+        authority.setAuthorizedRoot(branchResolution);
+        checkpoints.resolveConflict(INITIAL_CHECKPOINT, branchRoot, hex"06");
+
+        (head, sequence) = checkpoints.canonicalHead();
+        assertEq(head, selectedChildRoot);
+        assertEq(sequence, 2);
+    }
+
+    function testNestedConflictResolutionCanProceedFromAncestorToDescendant() public {
+        (bytes32 branchRoot,, bytes32 selectedChildRoot) = _createNestedConflicts();
+
+        bytes32 branchResolution =
+            sha256(abi.encodePacked("prf.checkpoint-conflict-resolution.v1", INITIAL_CHECKPOINT, branchRoot));
+        authority.setAuthorizedRoot(branchResolution);
+        checkpoints.resolveConflict(INITIAL_CHECKPOINT, branchRoot, hex"07");
+        (bytes32 head, uint64 sequence) = checkpoints.canonicalHead();
+        assertEq(head, bytes32(0));
+        assertEq(sequence, 0);
+
+        bytes32 childResolution =
+            sha256(abi.encodePacked("prf.checkpoint-conflict-resolution.v1", branchRoot, selectedChildRoot));
+        authority.setAuthorizedRoot(childResolution);
+        checkpoints.resolveConflict(branchRoot, selectedChildRoot, hex"08");
+
+        (head, sequence) = checkpoints.canonicalHead();
+        assertEq(head, selectedChildRoot);
+        assertEq(sequence, 2);
     }
 
     function testPolicyAndMembershipRotationRequiresOutgoingAuthorityAndActivatesNextEpoch() public {
