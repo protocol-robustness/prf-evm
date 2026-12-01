@@ -59,7 +59,7 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
     targetRoot, policyRoot, contributionRoots: [...contributionRoots], eligibilityRoot,
     contributions: input.contributions,
   });
-  if (!ratification?.valid) throw new Error('pinned PRF ratification verifier rejected the artifact');
+  if (ratification === null || typeof ratification !== 'object' || ratification.valid !== true) throw new Error('pinned PRF ratification verifier rejected the artifact');
   if (ratification.targetRoot !== targetRoot || ratification.policyRoot !== policyRoot) throw new Error('verified ratification is bound to a different target or policy');
   if (ratification.operationalAuthority === true) throw new Error('research ratification cannot grant operational authority');
   if (!Array.isArray(ratification.contributionRoots) || [...ratification.contributionRoots].sort().join('|') !== [...contributionRoots].sort().join('|')) throw new Error('verified ratification contribution set differs from supplied signed contributions');
@@ -92,7 +92,7 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
     else unresolved.push('applicabilityAssessment');
   } else unresolved.push('applicabilityAssessment');
   for (const root of new Set(evidenceRoots)) {
-    if (await verifyReceipt(root, { category: 'evidence', targetRoot, policyRoot }) !== true) unresolved.push(`evidence:${root}`);
+    if (!verifierAccepted(await verifyReceipt(root, { category: 'evidence', targetRoot, policyRoot }))) unresolved.push(`evidence:${root}`);
   }
 
   const outcome = ratification.status !== 'accepted'

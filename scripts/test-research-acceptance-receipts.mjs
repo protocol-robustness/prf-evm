@@ -80,6 +80,30 @@ test('non-accepted ratification remains a permissionless finding without authori
   assert.equal(result.operationalAuthority, false);
 });
 
+test('ratification and evidence verifier verdicts require explicit positive results', async () => {
+  for (const verdict of ['false', 1, 'yes']) {
+    await assert.rejects(composeResearchAcceptanceReceipt(input(), {
+      verifyRatification: async (_artifact, context) => ({ ...await verifyRatification(_artifact, context), valid: verdict }),
+      verifyReceipt,
+    }), /pinned PRF ratification verifier rejected/);
+  }
+  const positiveObject = await composeResearchAcceptanceReceipt(input(), {
+    verifyRatification,
+    verifyReceipt: async (receiptRoot, context) => context.category === 'evidence'
+      ? { valid: true }
+      : verifyReceipt(receiptRoot, context),
+  });
+  assert.equal(positiveObject.outcome, 'policy-scoped-accepted');
+  const negativeObject = await composeResearchAcceptanceReceipt(input(), {
+    verifyRatification,
+    verifyReceipt: async (receiptRoot, context) => context.category === 'evidence'
+      ? { valid: false }
+      : verifyReceipt(receiptRoot, context),
+  });
+  assert.equal(negativeObject.outcome, 'finding-pending-qualification');
+  assert.ok(negativeObject.unresolvedPrerequisites.some((item) => item.startsWith('evidence:')));
+});
+
 test('current applicability requires two verifier-approved independent source groups', async () => {
   const base = {
     subjectRoot: root(60), historicalReceiptRoots: [root(61)], assessmentPolicyRoot: root(62),
