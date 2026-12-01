@@ -4,18 +4,19 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bootstrapFingerprint, keccak256Hex, normalizeLogs, rebuildObserver, syncObserver, validateBootstrap } from './network-observer.mjs';
+import { computeEthereumHeaderHash, computeEthereumTransactionHash, computeReceiptsTrieRoot, computeTransactionsTrieRoot } from './ethereum-execution-proof.mjs';
 
 const hash = (char) => `0x${char.repeat(64)}`;
 const address = `0x${'a'.repeat(40)}`;
 const runtimeCodeHash = '0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d';
-const log = (index, blockHash = hash('c')) => ({
+const log = (index, blockHash = hash('c'), transactionHash = hash('b')) => ({
   address,
   topics: [`0x${'1'.repeat(64)}`],
   data: '0x1234',
   blockNumber: '0x2',
   transactionIndex: '0x0',
   logIndex: `0x${index.toString(16)}`,
-  transactionHash: hash('b'),
+  transactionHash,
   blockHash,
   removed: false,
 });
@@ -31,6 +32,37 @@ const bootstrap = () => ({
   finality: { mode: 'tag', tag: 'finalized' },
   contracts: [{ role: 'operations', address, runtimeCodeHash }],
 });
+
+function makeReceipt({ transactionHash, blockHash, blockNumber, transactionIndex = 0, logs = [] }) {
+  return {
+    transactionHash, blockHash, blockNumber: `0x${blockNumber.toString(16)}`,
+    transactionIndex: `0x${transactionIndex.toString(16)}`,
+    status: '0x1', type: '0x0', cumulativeGasUsed: '0x5208', logsBloom: `0x${'00'.repeat(256)}`,
+    logs: logs.map((entry) => ({ ...entry, blockNumber: `0x${blockNumber.toString(16)}` })),
+  };
+}
+
+function makeTransaction(nonce = 0) {
+  const transaction = {
+    type: '0x0', nonce: `0x${nonce.toString(16)}`, gasPrice: '0x1', gas: '0x5208',
+    to: address, value: '0x0', input: '0x', v: '0x1b', r: '0x1', s: '0x1',
+  };
+  transaction.hash = computeEthereumTransactionHash(transaction);
+  return transaction;
+}
+
+function makeBlock(number, parentHash, transactions, receipts, receiptsRoot = computeReceiptsTrieRoot(receipts)) {
+  const block = {
+    parentHash, sha3Uncles: hash('0'), miner: `0x${'0'.repeat(40)}`,
+    stateRoot: hash('1'), transactionsRoot: computeTransactionsTrieRoot(transactions), receiptsRoot,
+    logsBloom: `0x${'00'.repeat(256)}`, difficulty: '0x0', number: `0x${number.toString(16)}`,
+    gasLimit: '0x1c9c380', gasUsed: '0x5208', timestamp: `0x${(number + 1).toString(16)}`,
+    extraData: '0x', mixHash: hash('3'), nonce: `0x${'00'.repeat(8)}`, baseFeePerGas: '0x7',
+    transactions,
+  };
+  block.hash = computeEthereumHeaderHash(block);
+  return block;
+}
 
 test('observer rejects JSON-RPC responses with mismatched IDs or versions', async () => {
   const wrongId = async (_url, request) => {
@@ -100,19 +132,22 @@ test('sync persists finalized event ranges and restart resumes without duplicate
   const folder = await mkdtemp(join(tmpdir(), 'prf-observer-'));
   const statePath = join(folder, 'observer-state.json');
   let logCalls = 0;
-  let hashAtTwo = hash('c');
+  const transaction = makeTransaction();
+  const blockOne = makeBlock(1, hash('1'), [], []);
+  let blockTwo = makeBlock(2, blockOne.hash, [transaction], [makeReceipt({ transactionHash: transaction.hash, blockHash: hash('c'), blockNumber: 2, logs: [log(0, hash('c'), transaction.hash)] })]);
+  let hashAtTwo = blockTwo.hash;
   const rpc = async (_url, request) => {
     const { method, params, id } = JSON.parse(request.body);
     let result;
     if (method === 'eth_chainId') result = '0x14a34'; // 84532
     else if (method === 'eth_getCode') result = '0x6000';
-    else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0, hashAtTwo), log(0, hashAtTwo)]; }
-    else if (method === 'eth_getTransactionReceipt' && params[0] === hash('b')) {
-      result = { transactionHash: hash('b'), blockHash: hashAtTwo, blockNumber: '0x2', transactionIndex: '0x0', logs: [log(0, hashAtTwo)] };
+    else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0, hashAtTwo, transaction.hash), log(0, hashAtTwo, transaction.hash)]; }
+    else if (method === 'eth_getTransactionReceipt' && params[0] === transaction.hash) {
+      result = makeReceipt({ transactionHash: transaction.hash, blockHash: hashAtTwo, blockNumber: 2, logs: [log(0, hashAtTwo, transaction.hash)] });
     }
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2'), parentHash: hash('1'), transactions: [] };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo, parentHash: hash('2'), transactions: [{ hash: hash('b') }] };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = blockOne;
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = blockTwo;
     else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x2', hash: hashAtTwo };
     else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
@@ -123,8 +158,8 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     const persisted = JSON.parse(await readFile(statePath, 'utf8'));
     assert.equal(persisted.logs.length, 1);
     assert.deepEqual([persisted.lastSync.fromBlock, persisted.lastSync.toBlock], [1, 2]);
-    assert.equal(persisted.lastSync.blockHeaderCoverage, 'complete-parent-linked-range; rpc-asserted');
-    assert.match(persisted.lastSync.completeness, /independent witness reconstruction required/);
+    assert.equal(persisted.lastSync.blockHeaderCoverage, 'block-hash-verified; complete-parent-linked-range');
+    assert.match(persisted.lastSync.completeness, /receiptsRoot/);
     const second = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });
     assert.equal(second.addedLogs, 0);
     assert.equal(second.totalLogs, 1);
@@ -135,7 +170,9 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     await assert.rejects(syncObserver({
       rpcUrl: 'http://rpc.test', bootstrap: { ...bootstrap(), finality: { mode: 'depth', depth: 1 } }, statePath, fetchImpl: rpc,
     }), /bootstrap fingerprint differs/);
-    hashAtTwo = hash('d');
+    blockTwo = { ...blockTwo, timestamp: '0x4' };
+    blockTwo.hash = computeEthereumHeaderHash(blockTwo);
+    hashAtTwo = blockTwo.hash;
     await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }), /reorg detected/);
     const rebuilt = await rebuildObserver({
       rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc,
@@ -143,8 +180,8 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     });
     assert.equal(rebuilt.rebuiltFromTrustedBootstrap, true);
     assert.equal(rebuilt.addedLogs, 1);
-    assert.equal(JSON.parse(await readFile(rebuilt.reorgArchivePath, 'utf8')).cursor.hash, hash('c'));
-    assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hash('d'));
+    assert.notEqual(JSON.parse(await readFile(rebuilt.reorgArchivePath, 'utf8')).cursor.hash, hashAtTwo);
+    assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hashAtTwo);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -153,7 +190,10 @@ test('sync persists finalized event ranges and restart resumes without duplicate
 test('sync rejects omitted logs and receipts not bound to their canonical block', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'prf-observer-omitted-log-'));
   const statePath = join(folder, 'observer-state.json');
-  const blockHash = hash('2');
+  const transaction = makeTransaction();
+  const transactionHash = transaction.hash;
+  let block = makeBlock(1, hash('1'), [transaction], [makeReceipt({ transactionHash, blockHash: hash('c'), blockNumber: 1, logs: [log(0, hash('c'), transactionHash)] })]);
+  let blockHash = block.hash;
   let receiptBlockHash = blockHash;
   let queriedLogs = [];
   const rpc = async (_url, request) => {
@@ -162,13 +202,9 @@ test('sync rejects omitted logs and receipts not bound to their canonical block'
     if (method === 'eth_chainId') result = '0x14a34';
     else if (method === 'eth_getCode') result = '0x6000';
     else if (method === 'eth_getLogs') result = queriedLogs;
-    else if (method === 'eth_getTransactionReceipt') result = {
-      transactionHash: hash('b'), blockHash: receiptBlockHash, blockNumber: '0x1', transactionIndex: '0x0', logs: [{ ...log(0, blockHash), blockNumber: '0x1' }],
-    };
+    else if (method === 'eth_getTransactionReceipt') result = makeReceipt({ transactionHash, blockHash: receiptBlockHash, blockNumber: 1, logs: [log(0, blockHash, transactionHash)] });
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = {
-      number: '0x1', hash: blockHash, parentHash: hash('1'), transactions: [{ hash: hash('b') }],
-    };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = block;
     else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x1', hash: blockHash };
     else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
@@ -183,6 +219,39 @@ test('sync rejects omitted logs and receipts not bound to their canonical block'
     await assert.rejects(
       syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
       /transaction receipt is not bound to its canonical block position/,
+    );
+    block = makeBlock(1, hash('1'), [transaction], [makeReceipt({ transactionHash, blockHash, blockNumber: 1, logs: [log(0, blockHash, transactionHash)] })], hash('e'));
+    blockHash = block.hash;
+    receiptBlockHash = blockHash;
+    queriedLogs = [{ ...log(0, blockHash), blockNumber: '0x1' }];
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /do not reproduce canonical block receiptsRoot/,
+    );
+    const substitutedTransaction = makeTransaction(1);
+    substitutedTransaction.hash = transactionHash;
+    block = makeBlock(1, hash('1'), [substitutedTransaction], [makeReceipt({ transactionHash, blockHash, blockNumber: 1, logs: [log(0, blockHash, transactionHash)] })]);
+    blockHash = block.hash;
+    receiptBlockHash = blockHash;
+    queriedLogs = [{ ...log(0, blockHash, transactionHash), blockNumber: '0x1' }];
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /transaction hash does not match its encoded transaction/,
+    );
+    block = makeBlock(1, hash('1'), [transaction], [makeReceipt({ transactionHash, blockHash, blockNumber: 1, logs: [log(0, blockHash, transactionHash)] })]);
+    block.transactionsRoot = hash('f');
+    block.hash = computeEthereumHeaderHash(block);
+    blockHash = block.hash;
+    receiptBlockHash = blockHash;
+    queriedLogs = [{ ...log(0, blockHash, transactionHash), blockNumber: '0x1' }];
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /do not reproduce canonical block transactionsRoot/,
+    );
+    block = { ...block, gasUsed: '0x1' };
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /block header hash does not match/,
     );
   } finally {
     await rm(folder, { recursive: true, force: true });

@@ -56,8 +56,13 @@ logs stay in the configured range and remain ordered/unique, then checks chain
 genesis, deployment code, and the cursor block hash before continuing. A cursor
 reorg fails closed and
 requires replay from the trusted bootstrap; it does not silently roll back or
-rewrite history. The state includes an explicit
-`rpc-asserted; independent witness reconstruction required` completeness label.
+rewrite history. For every scanned block, the observer recomputes the Ethereum
+header hash from the returned header fields, recomputes the transaction trie
+root from each encoded transaction, checks each transaction hash, recomputes the
+receipts trie root from all receipts in transaction order, and checks that the
+`eth_getLogs` projection matches the pinned-contract receipt logs. The
+persisted completeness label records these checks and states that finality and
+canonical source selection remain RPC-asserted.
 
 `scripts/network-operation-replay.mjs` independently reduces the observer's
 ordered logs for the pinned operations contract. It recomputes each submission
@@ -108,21 +113,22 @@ RPC-asserted history to complete history.
 
 ## Limits and remaining PRO-233 work
 
-An RPC endpoint can omit logs while returning self-consistent block and receipt
-responses. For each scanned block, the observer cross-checks `eth_getLogs`
-against the logs returned in every transaction receipt and rejects a receipt
-whose transaction or block position does not match the full block response.
-Both views still come from the same RPC provider, so this detects inconsistent
-responses but does not prove receipt inclusion or log completeness against the
-block header. The observer also does not verify the PRF event manifest, decode
-ratification events into canonical state, replay policy and membership from
-trusted predecessors, coordinate checkpoints, or emit certified checkpoints.
+For scanned blocks, recomputed header hashes bind the transaction and receipt
+roots to the parent-linked header chain. Recomputed transaction and receipt
+tries bind the exact transaction and receipt sets to those roots. This proves
+receipt inclusion and log completeness relative to the configured start anchor
+and returned headers; the RPC still supplies the headers and finalized head,
+and the observer does not verify Ethereum consensus finality or independently
+authenticate the canonical chain. It also does not verify the PRF event
+manifest, decode ratification events into canonical state, replay policy and
+membership from trusted predecessors, coordinate checkpoints, or emit
+certified checkpoints.
 The pinned PRF Clojure checkpoint verifier and PRO-94 head observation adapter
 remain the canonical replay and observation components; they are in a separate
 repository and are not vendored or modified here. A fresh second observer must
 independently reconstruct the same accepted state, manifest, and checkpoint
 roots from public bootstrap before the pilot can claim sync qualification. The
 snapshot comparator checks only raw observer cursor and log equality; until
-semantic replay and cryptographically complete finalized-range evidence are
-independently implemented and run, observer output remains collection evidence
-only and must not be treated as an accepted head.
+semantic replay, independently trusted source identities, and independent
+finality verification are available, observer output remains collection
+evidence only and must not be treated as an accepted head.

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, basename, join } from 'node:path';
 import { keccak256Hex } from './ethereum-keccak.mjs';
+import { computeEthereumTransactionHash, computeReceiptsTrieRoot, computeTransactionsTrieRoot, verifyEthereumBlockHeader } from './ethereum-execution-proof.mjs';
 
 export { keccak256Hex } from './ethereum-keccak.mjs';
 
@@ -203,15 +204,20 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
       const blockHash = normalizeHash(block.hash, 'canonical block hash');
       const parentHash = normalizeHash(block.parentHash, 'canonical block parent hash');
       if (parentHash !== expectedParentHash) throw new Error('canonical block range has a missing or inconsistent parent link');
+      verifyEthereumBlockHeader(block);
       if (!Array.isArray(block.transactions)) throw new Error('canonical block is missing its full transaction list');
+      const computedTransactionsRoot = computeTransactionsTrieRoot(block.transactions);
+      if (computedTransactionsRoot !== block.transactionsRoot.toLowerCase()) throw new Error(`full transactions do not reproduce canonical block transactionsRoot at block ${blockNumber}`);
       const transactions = block.transactions.map((transaction, index) => {
         if (!transaction || typeof transaction !== 'object' || typeof transaction.hash !== 'string') {
           throw new Error('canonical block did not return full transaction objects');
         }
-        return { hash: normalizeHash(transaction.hash, 'transaction hash'), index };
+        const transactionHash = normalizeHash(transaction.hash, 'transaction hash');
+        if (computeEthereumTransactionHash(transaction).toLowerCase() !== transactionHash) throw new Error(`transaction hash does not match its encoded transaction at block ${blockNumber}`);
+        return { hash: transactionHash, index };
       });
       canonicalBlockHashes.set(blockNumber, blockHash);
-      blocks.set(blockNumber, { hash: blockHash, transactions });
+      blocks.set(blockNumber, { hash: blockHash, receiptsRoot: block.receiptsRoot.toLowerCase(), transactions, receipts: [] });
       expectedParentHash = blockHash;
     }
     const rangeLogs = [];
@@ -231,8 +237,11 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
             || quantity(receipt.transactionIndex, 'receipt transaction index') !== BigInt(transaction.index)
         ) throw new Error(`transaction receipt is not bound to its canonical block position: ${transaction.hash}`);
         if (!Array.isArray(receipt.logs)) throw new Error(`transaction receipt logs are missing for ${transaction.hash}`);
+        block.receipts.push(receipt);
         receiptLogs.push(...receipt.logs.filter((log) => contractsByAddress.has(log.address?.toLowerCase())));
       }
+      const computedReceiptsRoot = computeReceiptsTrieRoot(block.receipts);
+      if (computedReceiptsRoot !== block.receiptsRoot) throw new Error(`transaction receipts do not reproduce canonical block receiptsRoot at block ${blockNumber}`);
     }
     const normalizedReceiptLogs = normalizeLogs(receiptLogs, contractsByAddress, from, to);
     if (canonicalJson(eventProjection(normalized)) !== canonicalJson(eventProjection(normalizedReceiptLogs))) {
@@ -257,8 +266,8 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
       toBlock: hasNewBlocks ? Number(target) : null,
       observedAt: new Date().toISOString(),
       queriedContractRoles: bootstrap.contracts.map(({ role }) => role),
-      blockHeaderCoverage: hasNewBlocks ? 'complete-parent-linked-range; rpc-asserted' : 'no-new-blocks; cursor-revalidated',
-      completeness: 'eth_getLogs cross-checked against full-block transaction receipts; rpc-asserted; independent witness reconstruction required',
+      blockHeaderCoverage: hasNewBlocks ? 'block-hash-verified; complete-parent-linked-range' : 'no-new-blocks; cursor-revalidated',
+      completeness: 'full-block headers hash-checked; full transactions reproduce each transactionsRoot and transaction hash; receipts reproduce each receiptsRoot; eth_getLogs cross-checked against receipt logs; finality and canonical source remain RPC-asserted',
     },
   };
   await atomicWrite(statePath, nextState);

@@ -148,6 +148,11 @@ async function main() {
       independenceGroup: `same-host-local-process-${index + 1}`,
       state: JSON.parse(await readFile(statePath, 'utf8')),
     })));
+    for (const { state } of replicas) {
+      if (!state.lastSync?.completeness?.includes('receipts reproduce each receiptsRoot')) throw new Error('observer state lacks receipt-trie verification evidence');
+      if (!state.lastSync?.completeness?.includes('full transactions reproduce each transactionsRoot')) throw new Error('observer state lacks transaction-trie verification evidence');
+      if (!state.lastSync?.blockHeaderCoverage?.includes('block-hash-verified')) throw new Error('observer state lacks block-header hash verification evidence');
+    }
     const comparison = compareObserverReplicas({ bootstrap, replicas });
     if (comparison.eventCount !== payloads.length) throw new Error(`expected ${payloads.length} observed fixture events, received ${comparison.eventCount}`);
     process.stdout.write(`${JSON.stringify({
@@ -162,6 +167,10 @@ async function main() {
       eventCount: comparison.eventCount,
       observerStateRoot: comparison.stateRoot,
       rootAgreement: true,
+      headerHashVerification: true,
+      transactionsTrieRootVerification: true,
+      receiptsTrieRootVerification: true,
+      ethGetLogsReceiptCrossCheck: true,
       limitation: 'two separately initialized local Anvil chains and observer processes on one host; source identities are local declarations, not authenticated independent operators',
     }, null, 2)}\n`);
   } finally {

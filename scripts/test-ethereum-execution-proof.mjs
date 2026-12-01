@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keccak256Hex } from './ethereum-keccak.mjs';
-import { computeEthereumHeaderHash, computeReceiptsTrieRoot, encodeRlp, verifyEthereumBlockHeader } from './ethereum-execution-proof.mjs';
+import { computeEthereumHeaderHash, computeEthereumTransactionHash, computeReceiptsTrieRoot, computeTransactionsTrieRoot, encodeEthereumTransaction, encodeRlp, verifyEthereumBlockHeader } from './ethereum-execution-proof.mjs';
 
 const word = (hex) => `0x${hex.repeat(64 / hex.length)}`;
 
@@ -23,6 +23,29 @@ test('receipt trie root binds receipt status, logs, and typed receipt envelopes'
   assert.notEqual(computeReceiptsTrieRoot([{ ...receipt, type: '0x2' }]), legacyRoot);
   assert.notEqual(computeReceiptsTrieRoot([{ ...receipt, logs: [] }]), legacyRoot);
   assert.throws(() => computeReceiptsTrieRoot([{ ...receipt, logsBloom: '0x00' }]), /must be 256 bytes/);
+});
+
+test('legacy and typed transaction encodings reproduce deterministic transaction roots', () => {
+  const common = {
+    chainId: '0x14a34', nonce: '0x0', gas: '0x5208', to: `0x${'11'.repeat(20)}`,
+    value: '0x0', input: '0x1234', accessList: [], yParity: '0x1', r: '0x1', s: '0x2',
+    maxPriorityFeePerGas: '0x2', maxFeePerGas: '0x3',
+  };
+  const typedTransactions = [
+    { ...common, type: '0x1', gasPrice: '0x3' },
+    { ...common, type: '0x2' },
+    { ...common, type: '0x3', maxFeePerBlobGas: '0x4', blobVersionedHashes: [word('22')] },
+    { ...common, type: '0x4', authorizationList: [{ chainId: '0x14a34', address: `0x${'33'.repeat(20)}`, nonce: '0x1', yParity: '0x0', r: '0x4', s: '0x5' }] },
+  ];
+  for (const transaction of typedTransactions) {
+    const encoded = encodeEthereumTransaction(transaction);
+    assert.equal(encoded[0], Number(BigInt(transaction.type)));
+    assert.match(computeEthereumTransactionHash(transaction), /^0x[0-9a-f]{64}$/);
+  }
+  const root = computeTransactionsTrieRoot(typedTransactions);
+  assert.match(root, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(computeTransactionsTrieRoot(typedTransactions.slice(1)), root);
+  assert.throws(() => encodeEthereumTransaction({ ...common, type: '0x5' }), /unsupported transaction type/);
 });
 
 test('header hash binds the canonical header fields and validates fork-field groups', () => {

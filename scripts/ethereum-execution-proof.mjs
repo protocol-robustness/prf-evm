@@ -125,6 +125,92 @@ function receiptBytes(receipt) {
   return Buffer.concat([Buffer.from([Number(type)]), payload]);
 }
 
+function transactionToAddress(value) {
+  if (value == null || value === '0x') return Buffer.alloc(0);
+  return rpcBytes(value, 'transaction to', 20);
+}
+
+function transactionData(transaction) {
+  return rpcBytes(transaction.input ?? transaction.data, 'transaction input');
+}
+
+function encodeAccessList(accessList) {
+  if (!Array.isArray(accessList)) throw new Error('typed transaction accessList must be an array');
+  return accessList.map(({ address, storageKeys }) => [
+    rpcBytes(address, 'access-list address', 20),
+    storageKeys.map((key) => rpcBytes(key, 'access-list storage key', 32)),
+  ]);
+}
+
+function signatureParity(transaction) {
+  const value = transaction.yParity ?? transaction.v;
+  const parity = rpcQuantity(value, 'transaction yParity');
+  if (parity !== 0n && parity !== 1n) throw new Error('typed transaction yParity must be zero or one');
+  return integerBytes(parity);
+}
+
+export function encodeEthereumTransaction(transaction) {
+  if (!transaction || typeof transaction !== 'object') throw new Error('full Ethereum transaction is required');
+  const type = transaction.type == null ? 0n : rpcQuantity(transaction.type, 'transaction type');
+  const to = transactionToAddress(transaction.to);
+  const input = transactionData(transaction);
+  const value = integerBytes(rpcQuantity(transaction.value, 'transaction value'));
+  let fields;
+  if (type === 0n) {
+    fields = [
+      integerBytes(rpcQuantity(transaction.nonce, 'transaction nonce')),
+      integerBytes(rpcQuantity(transaction.gasPrice, 'transaction gasPrice')),
+      integerBytes(rpcQuantity(transaction.gas ?? transaction.gasLimit, 'transaction gasLimit')),
+      to, value, input,
+      integerBytes(rpcQuantity(transaction.v, 'legacy transaction v')),
+      integerBytes(rpcQuantity(transaction.r, 'transaction r')),
+      integerBytes(rpcQuantity(transaction.s, 'transaction s')),
+    ];
+    return encodeRlp(fields);
+  }
+  const chainId = integerBytes(rpcQuantity(transaction.chainId, 'transaction chainId'));
+  const nonce = integerBytes(rpcQuantity(transaction.nonce, 'transaction nonce'));
+  const gasLimit = integerBytes(rpcQuantity(transaction.gas ?? transaction.gasLimit, 'transaction gasLimit'));
+  const accessList = encodeAccessList(transaction.accessList);
+  const parity = signatureParity(transaction);
+  const r = integerBytes(rpcQuantity(transaction.r, 'transaction r'));
+  const s = integerBytes(rpcQuantity(transaction.s, 'transaction s'));
+  if (type === 1n) {
+    fields = [chainId, nonce, integerBytes(rpcQuantity(transaction.gasPrice, 'transaction gasPrice')), gasLimit, to, value, input, accessList, parity, r, s];
+  } else if (type === 2n) {
+    fields = [chainId, nonce, integerBytes(rpcQuantity(transaction.maxPriorityFeePerGas, 'transaction maxPriorityFeePerGas')), integerBytes(rpcQuantity(transaction.maxFeePerGas, 'transaction maxFeePerGas')), gasLimit, to, value, input, accessList, parity, r, s];
+  } else if (type === 3n) {
+    if (!Array.isArray(transaction.blobVersionedHashes)) throw new Error('blob transaction blobVersionedHashes must be an array');
+    fields = [chainId, nonce, integerBytes(rpcQuantity(transaction.maxPriorityFeePerGas, 'transaction maxPriorityFeePerGas')), integerBytes(rpcQuantity(transaction.maxFeePerGas, 'transaction maxFeePerGas')), gasLimit, to, value, input, accessList, integerBytes(rpcQuantity(transaction.maxFeePerBlobGas, 'transaction maxFeePerBlobGas')), transaction.blobVersionedHashes.map((hash) => rpcBytes(hash, 'blob versioned hash', 32)), parity, r, s];
+  } else if (type === 4n) {
+    if (!Array.isArray(transaction.authorizationList)) throw new Error('set-code transaction authorizationList must be an array');
+    const authorizations = transaction.authorizationList.map((authorization) => [
+      integerBytes(rpcQuantity(authorization.chainId, 'authorization chainId')),
+      rpcBytes(authorization.address, 'authorization address', 20),
+      integerBytes(rpcQuantity(authorization.nonce, 'authorization nonce')),
+      integerBytes(rpcQuantity(authorization.yParity, 'authorization yParity')),
+      integerBytes(rpcQuantity(authorization.r, 'authorization r')),
+      integerBytes(rpcQuantity(authorization.s, 'authorization s')),
+    ]);
+    fields = [chainId, nonce, integerBytes(rpcQuantity(transaction.maxPriorityFeePerGas, 'transaction maxPriorityFeePerGas')), integerBytes(rpcQuantity(transaction.maxFeePerGas, 'transaction maxFeePerGas')), gasLimit, to, value, input, accessList, authorizations, parity, r, s];
+  } else throw new Error(`unsupported transaction type ${type}`);
+  if (type > 0x7fn) throw new Error('unsupported typed transaction envelope');
+  return Buffer.concat([Buffer.from([Number(type)]), encodeRlp(fields)]);
+}
+
+export function computeEthereumTransactionHash(transaction) {
+  return keccak256Hex(`0x${encodeEthereumTransaction(transaction).toString('hex')}`);
+}
+
+export function computeTransactionsTrieRoot(transactions) {
+  if (!Array.isArray(transactions)) throw new Error('block transactions must be an array');
+  const entries = transactions.map((transaction, index) => ({
+    key: nibbles(encodeRlp(integerBytes(index))),
+    value: encodeEthereumTransaction(transaction),
+  }));
+  return computeTrieRoot(entries);
+}
+
 export function computeReceiptsTrieRoot(receipts) {
   if (!Array.isArray(receipts)) throw new Error('block receipts must be an array');
   const entries = receipts.map((receipt, index) => ({
