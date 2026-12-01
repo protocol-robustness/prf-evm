@@ -1,12 +1,16 @@
 {
   "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
   "scope": "two local Anvil chains with separate observer processes",
-  "sourceRevision": "e7b5df5b2c8514ade0d5b6737a4d5e2c9adf1914",
+  "sourceRevision": "a343fceb8cca9699a236f3a6287ce9b2cf368a66",
   "command": "pnpm network-observer:local-anvil-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-anvil-observer-replication.mjs",
       "sha256": "3045324eab03948732666631baedc9d3131fd2eff75d930a8d60e36a6f942dc1"
+    },
+    "observer": {
+      "path": "scripts/network-observer.mjs",
+      "sha256": "ea8d24f67e479792c8fa43685258f74dd8a72e970af428df5e779911b5a0e0f7"
     },
     "fixture": {
       "path": "test/fixtures/PrfNetworkObserverReplicaFixture.sol",
@@ -14,7 +18,7 @@
     },
     "packageManifest": {
       "path": "package.json",
-      "sha256": "5fbcbdd9dcb05727dbd909b462b44b66754c9d06d25e2b5d407b67dec7fa8b94"
+      "sha256": "6bce95b68448887d0ff507e8e97dd99cf8fabac2a0f5df89d5d9b015f71f079b"
     }
   },
   "result": {
@@ -30,11 +34,12 @@
     },
     "eventCount": 2,
     "observerStateRoot": "sha256:a752b9c3f83f355fe9dedbc465f732ceec55246bbda6e0af2e55373464e7c0be",
-    "rootAgreement": true
+    "rootAgreement": true,
+    "transactionReceiptCrossCheck": true
   },
   "limitations": [
     "The two Anvil chains and observers ran on one host; this is not evidence of independent operators.",
     "Source identities are local declarations and are not authenticated.",
-    "Matching RPC histories do not prove complete event delivery or an independent finalized EVM event proof."
+    "eth_getLogs, block transactions, and transaction receipts all come from their RPC provider; comparing them does not provide a receipt-trie inclusion proof or an independent finalized EVM event proof."
   ]
 }
