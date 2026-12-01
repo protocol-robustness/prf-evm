@@ -230,8 +230,16 @@ function addQuantity(fields, value, name) {
 
 export function computeEthereumHeaderHash(header) {
   if (!header || typeof header !== 'object') throw new Error('full Ethereum block header is required');
-  const beneficiary = header.miner ?? header.beneficiary;
-  const randomness = header.mixHash ?? header.prevRandao;
+  const alias = (primary, alternate) => {
+    if (header[primary] != null && header[alternate] != null
+      && String(header[primary]).toLowerCase() !== String(header[alternate]).toLowerCase()) {
+      throw new Error(`header ${primary} and ${alternate} aliases disagree`);
+    }
+    return header[primary] ?? header[alternate];
+  };
+  const beneficiary = alias('miner', 'beneficiary');
+  const randomness = alias('mixHash', 'prevRandao');
+  alias('sha3Uncles', 'ommersHash');
   const fields = [
     requiredHex(header.parentHash, 'header parentHash', 32),
     requiredHex(header.sha3Uncles ?? header.ommersHash, 'header ommersHash', 32),
@@ -248,14 +256,24 @@ export function computeEthereumHeaderHash(header) {
   fields.push(requiredHex(randomness, 'header mixHash/prevRandao', 32));
   fields.push(requiredHex(header.nonce, 'header nonce', 8));
   if (header.baseFeePerGas != null) addQuantity(fields, header.baseFeePerGas, 'header baseFeePerGas');
-  if (header.withdrawalsRoot != null) fields.push(requiredHex(header.withdrawalsRoot, 'header withdrawalsRoot', 32));
+  if (header.withdrawalsRoot != null) {
+    if (header.baseFeePerGas == null) throw new Error('header withdrawalsRoot requires baseFeePerGas');
+    fields.push(requiredHex(header.withdrawalsRoot, 'header withdrawalsRoot', 32));
+  }
   if ((header.blobGasUsed == null) !== (header.excessBlobGas == null)) throw new Error('header blobGasUsed and excessBlobGas must appear together');
   if (header.blobGasUsed != null) {
+    if (header.withdrawalsRoot == null) throw new Error('header blob gas fields require withdrawalsRoot');
     addQuantity(fields, header.blobGasUsed, 'header blobGasUsed');
     addQuantity(fields, header.excessBlobGas, 'header excessBlobGas');
   }
-  if (header.parentBeaconBlockRoot != null) fields.push(requiredHex(header.parentBeaconBlockRoot, 'header parentBeaconBlockRoot', 32));
-  if (header.requestsHash != null) fields.push(requiredHex(header.requestsHash, 'header requestsHash', 32));
+  if (header.parentBeaconBlockRoot != null) {
+    if (header.blobGasUsed == null) throw new Error('header parentBeaconBlockRoot requires blob gas fields');
+    fields.push(requiredHex(header.parentBeaconBlockRoot, 'header parentBeaconBlockRoot', 32));
+  }
+  if (header.requestsHash != null) {
+    if (header.parentBeaconBlockRoot == null) throw new Error('header requestsHash requires parentBeaconBlockRoot');
+    fields.push(requiredHex(header.requestsHash, 'header requestsHash', 32));
+  }
   return keccak256Hex(`0x${encodeRlp(fields).toString('hex')}`);
 }
 

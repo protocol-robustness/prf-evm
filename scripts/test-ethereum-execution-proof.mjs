@@ -60,4 +60,7 @@ test('header hash binds the canonical header fields and validates fork-field gro
   assert.equal(verifyEthereumBlockHeader(header).blockHash, header.hash);
   assert.throws(() => verifyEthereumBlockHeader({ ...header, gasUsed: '0x1' }), /does not match/);
   assert.throws(() => computeEthereumHeaderHash({ ...header, blobGasUsed: '0x1' }), /must appear together/);
+  assert.throws(() => computeEthereumHeaderHash({ ...header, withdrawalsRoot: word('08'), baseFeePerGas: undefined }), /requires baseFeePerGas/);
+  assert.throws(() => computeEthereumHeaderHash({ ...header, blobGasUsed: '0x1', excessBlobGas: '0x1', withdrawalsRoot: undefined }), /require withdrawalsRoot/);
+  assert.throws(() => computeEthereumHeaderHash({ ...header, prevRandao: word('09') }), /aliases disagree/);
 });
