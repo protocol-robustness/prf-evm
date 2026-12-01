@@ -22,7 +22,7 @@
     "bounded-profile:test": "node --test scripts/test-bounded-successor-profile.mjs",
     "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate",
     "availability:test": "node --test scripts/test-artifact-retrieval-receipt.mjs scripts/test-artifact-manifest.mjs",
-    "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs",
+    "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs",
     "research-receipts:test": "node --test scripts/test-research-acceptance-receipts.mjs",
     "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs",
     "network-vertical-slice:test": "forge test --match-path test/PrfNetworkVerticalSlice.t.sol",
