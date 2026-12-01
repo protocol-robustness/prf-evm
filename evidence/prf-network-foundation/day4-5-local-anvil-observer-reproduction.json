@@ -31,6 +31,10 @@
     "replicaComparator": {
       "path": "scripts/compare-observer-replicas.mjs",
       "sha256": "18f88154e3e90fc994b2c86169d8414d4ee44c633b9aaacc8800a2023223a658"
+    },
+    "replicaSyncRunner": {
+      "path": "scripts/sync-observer-replicas.mjs",
+      "sha256": "af8c552992a12574f38111d660a8dba25b0063792e7c409dfb38d86c6a765e24"
     }
   },
   "result": {
