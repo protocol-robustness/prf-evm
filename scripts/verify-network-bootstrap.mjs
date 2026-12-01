@@ -91,6 +91,7 @@ export function validateBootstrapCandidate(candidate) {
   if (!Array.isArray(candidate.headSources) || candidate.headSources.length < 2) throw new Error('two head observation sources are required');
   for (const [label, endpoints] of [['storage', candidate.storage.nodes], ['head source', candidate.headSources]]) {
     const identities = new Set();
+    const fingerprints = new Set();
     const groups = new Set();
     const origins = new Set();
     for (const endpoint of endpoints) {
@@ -102,10 +103,11 @@ export function validateBootstrapCandidate(candidate) {
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !endpoint.identity || !endpoint.keyFingerprint || !endpoint.independenceGroup) {
         throw new Error(`${label} needs a credential-free HTTPS URL, identity, key fingerprint, and independence group`);
       }
-      if (identities.has(endpoint.identity) || groups.has(endpoint.independenceGroup) || origins.has(url.origin)) {
-        throw new Error(`${label} entries must use distinct origins, identities, and independence groups`);
+      if (identities.has(endpoint.identity) || fingerprints.has(endpoint.keyFingerprint) || groups.has(endpoint.independenceGroup) || origins.has(url.origin)) {
+        throw new Error(`${label} entries must use distinct origins, identities, key fingerprints, and independence groups`);
       }
       identities.add(endpoint.identity);
+      fingerprints.add(endpoint.keyFingerprint);
       groups.add(endpoint.independenceGroup);
       origins.add(url.origin);
     }
@@ -118,9 +120,9 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
   validateBootstrapCandidate(candidate);
   if (!dryRun && !outputPath) throw new Error('outputPath is required outside dry-run mode');
   let id = 0;
-  const rpc = async (method, params) => {
+  const rpc = async (method, params, endpoint = rpcUrl) => {
     const requestId = ++id;
-    const response = await fetchImpl(rpcUrl, {
+    const response = await fetchImpl(endpoint, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       signal: AbortSignal.timeout(20_000),
@@ -145,6 +147,40 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
     if (actualHash.toLowerCase() !== contract.runtimeCodeHash.toLowerCase()) throw new Error(`runtime code mismatch for ${contract.role}`);
     contractChecks.push({ role: contract.role, address: contract.address, runtimeCodeHash: actualHash });
   }
+  const headSourceChecks = [];
+  for (const source of candidate.headSources) {
+    const sourceChainId = BigInt(await rpc('eth_chainId', [], source.url));
+    if (sourceChainId !== BigInt(candidate.network.chainId)) throw new Error(`head source ${source.identity} chain ID differs from candidate bootstrap`);
+    const sourceGenesis = await rpc('eth_getBlockByNumber', ['0x0', false], source.url);
+    if (!sourceGenesis || sourceGenesis.hash?.toLowerCase() !== candidate.network.genesisBlockHash.toLowerCase()) {
+      throw new Error(`head source ${source.identity} genesis block hash differs from candidate bootstrap`);
+    }
+    const sourceAnchor = await rpc('eth_getBlockByNumber', [`0x${(candidate.network.startBlock - 1).toString(16)}`, false], source.url);
+    if (!sourceAnchor || sourceAnchor.hash?.toLowerCase() !== candidate.network.startBlockHash.toLowerCase()) {
+      throw new Error(`head source ${source.identity} event-range anchor differs from candidate bootstrap`);
+    }
+    const sourceContractChecks = [];
+    for (const contract of candidate.contracts) {
+      const code = await rpc('eth_getCode', [contract.address, 'latest'], source.url);
+      if (typeof code !== 'string' || !/^0x[0-9a-f]+$/i.test(code) || code === '0x') {
+        throw new Error(`head source ${source.identity} has no runtime code for ${contract.role}`);
+      }
+      const actualHash = keccak256Hex(code);
+      if (actualHash.toLowerCase() !== contract.runtimeCodeHash.toLowerCase()) {
+        throw new Error(`head source ${source.identity} runtime code mismatch for ${contract.role}`);
+      }
+      sourceContractChecks.push({ role: contract.role, address: contract.address, runtimeCodeHash: actualHash });
+    }
+    headSourceChecks.push({
+      identity: source.identity,
+      keyFingerprint: source.keyFingerprint,
+      independenceGroup: source.independenceGroup,
+      chainId: sourceChainId.toString(),
+      genesisBlockHash: sourceGenesis.hash.toLowerCase(),
+      startBlockHash: sourceAnchor.hash.toLowerCase(),
+      contractChecks: sourceContractChecks,
+    });
+  }
   const bootstrap = {
     schema: 'prf/network-bootstrap.v1',
     network: candidate.network,
@@ -167,6 +203,7 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
     verification: {
       verifiedAt: now(), chainId: chainId.toString(),
       genesisBlockHash: genesis.hash.toLowerCase(), contractChecks,
+      headSourceChecks,
       endpointIndependence: 'operator-asserted and must be confirmed out of band',
     },
   };

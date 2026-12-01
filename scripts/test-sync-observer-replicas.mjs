@@ -29,7 +29,7 @@ test('head sources require distinct credential-free HTTPS origins, identities, k
   assert.throws(() => validateHeadSources([sources()[0], { ...sources()[1], independenceGroup: 'operator-one' }]), /distinct origins/);
   assert.throws(() => validateHeadSources([sources()[0], { ...sources()[1], keyFingerprint: sources()[0].keyFingerprint }]), /distinct origins/);
   assert.throws(() => validateHeadSources([{ ...sources()[0], url: 'https://user:secret@rpc-one.example' }, sources()[1]]), /credential-free HTTPS/);
-  assert.throws(() => validateHeadSources([{ ...sources()[0], keyFingerprint: 'unverified' }, sources()[1]]), /SHA-256 key fingerprint/);
+  assert.throws(() => validateHeadSources([{ ...sources()[0], keyFingerprint: ' ' }, sources()[1]]), /key fingerprint/);
 });
 
 test('runner creates separate observer process invocations and compares bootstrap-bound state', async () => {

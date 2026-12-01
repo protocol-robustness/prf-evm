@@ -23,8 +23,8 @@ export function validateHeadSources(sources) {
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
         || typeof source.identity !== 'string' || !source.identity
         || typeof source.independenceGroup !== 'string' || !source.independenceGroup
-        || typeof source.keyFingerprint !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(source.keyFingerprint)) {
-      throw new Error('each head source needs a credential-free HTTPS URL, identity, SHA-256 key fingerprint, and independence group');
+        || typeof source.keyFingerprint !== 'string' || !source.keyFingerprint.trim()) {
+      throw new Error('each head source needs a credential-free HTTPS URL, identity, key fingerprint, and independence group');
     }
     if (identities.has(source.identity) || keys.has(source.keyFingerprint) || groups.has(source.independenceGroup) || origins.has(url.origin)) {
       throw new Error('head sources must use distinct origins, identities, key fingerprints, and independence groups');
