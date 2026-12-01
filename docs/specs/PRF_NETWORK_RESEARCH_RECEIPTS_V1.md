@@ -47,7 +47,10 @@ producer do not satisfy the verifier callbacks.
 
 `scripts/pinned-prf-ratification-verifier.mjs` adapts the existing Clojure
 `verify-export` command to the receipt callback. It checks the service's exact
-PRF framework commit, binds the exported target, policy, contribution roots,
+PRF framework commit and caller-supplied SHA-256 pins for `deps.edn` and
+every Clojure source under `src/prf/ratification`, including the export
+verifier, its authority/registration/signature helpers, and any transitive
+service code. It binds the exported target, policy, contribution roots,
 researcher IDs, signing-key IDs and signature bytes to the requested inputs,
 and requires an externally pinned bootstrap key plus the exact registered
 membership root before reporting verified policy authority. It invokes the

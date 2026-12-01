@@ -1,11 +1,31 @@
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 const ROOT = /^sha256:[0-9a-f]{64}$/;
+const REQUIRED_SERVICE_SOURCES = [
+  'deps.edn',
+  'src/prf/ratification/verify_export.clj',
+  'src/prf/ratification/authority_transition.clj',
+  'src/prf/ratification/round_registration.clj',
+  'src/prf/ratification/signed_intent.clj',
+];
+
+async function listServiceSources(servicePath, directory = 'src/prf/ratification') {
+  const entries = await readdir(join(servicePath, directory), { withFileTypes: true });
+  const paths = [];
+  for (const entry of entries) {
+    const relativePath = `${directory}/${entry.name}`;
+    if (entry.isSymbolicLink()) throw new Error(`ratification service source may not be a symlink: ${relativePath}`);
+    if (entry.isDirectory()) paths.push(...await listServiceSources(servicePath, relativePath));
+    else if (entry.isFile() && entry.name.endsWith('.clj')) paths.push(relativePath);
+  }
+  return paths;
+}
 
 function requireRoot(value, name) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${name} must be a lowercase sha256 root`);
@@ -52,17 +72,37 @@ function bindContributions(exported, supplied) {
 export function createPinnedPrfRatificationVerifier({
   serviceDirectory,
   frameworkCommit,
+  serviceSourceSha256,
   trustedBootstrapKey,
   clojureExecutable = 'clojure',
   execFileImpl = execFileAsync,
 }) {
   if (typeof serviceDirectory !== 'string' || !serviceDirectory) throw new Error('ratification serviceDirectory is required');
   if (typeof frameworkCommit !== 'string' || !/^[0-9a-f]{40}$/.test(frameworkCommit)) throw new Error('exact lowercase PRF framework commit is required');
+  if (!serviceSourceSha256 || typeof serviceSourceSha256 !== 'object'
+      || Object.keys(serviceSourceSha256).some((path) => !/^(deps\.edn|src\/prf\/ratification\/[A-Za-z0-9_/-]+\.clj)$/.test(path))
+      || Object.values(serviceSourceSha256).some((digest) => !/^[0-9a-f]{64}$/.test(digest))
+      || REQUIRED_SERVICE_SOURCES.some((path) => !Object.hasOwn(serviceSourceSha256, path))) {
+    throw new Error('SHA-256 pins for deps.edn and every ratification service source are required');
+  }
   if (!trustedBootstrapKey || typeof trustedBootstrapKey.keyId !== 'string' || typeof trustedBootstrapKey.publicKey !== 'string') throw new Error('trusted ratification bootstrap key id and public key are required');
   const servicePath = resolve(serviceDirectory);
 
   return async (artifact, context) => {
-    const deps = await readFile(join(servicePath, 'deps.edn'), 'utf8');
+    const sourceBytes = new Map();
+    const actualPaths = ['deps.edn', ...await listServiceSources(servicePath)].sort();
+    const configuredPaths = Object.keys(serviceSourceSha256).sort();
+    if (actualPaths.length !== configuredPaths.length
+        || actualPaths.some((path, index) => path !== configuredPaths[index])) {
+      throw new Error('ratification service source pin list differs from the current source tree');
+    }
+    for (const path of actualPaths) {
+      const source = await readFile(join(servicePath, path));
+      const digest = createHash('sha256').update(source).digest('hex');
+      if (digest !== serviceSourceSha256[path]) throw new Error('ratification verifier source pin mismatch for ' + path);
+      sourceBytes.set(path, source.toString('utf8'));
+    }
+    const deps = sourceBytes.get('deps.edn');
     const pinned = [...deps.matchAll(/prf\/framework[\s\S]{0,160}?:git\/sha\s+"([0-9a-f]{40})"/g)].map((match) => match[1]);
     if (!pinned.includes(frameworkCommit)) throw new Error('ratification service does not pin the configured PRF framework commit');
 
