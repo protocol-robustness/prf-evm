@@ -59,15 +59,19 @@ verifier without a shell and removes its temporary export after each call.
 Missing authority history returns `policyAuthorityVerified: false`, leaving
 the composed receipt unqualified.
 
-The adapter contract tests use a fake process result. The exact pinned framework
-commit's signed-ratification and retained-artifact suites pass (9 tests, 28
-assertions). A previous local loopback demo with the repository's test signing
-key reportedly passed through a Clojure verifier and rejected a mutated
-signature, but its service directory and export fixture are not present in this
-checkout, so that result is not reproducible here. The included test key is not
-externally authoritative, and scientific evidence content was not fetched. The
-other receipt verifiers remain injected trust boundaries; their test doubles
-do not independently reproduce those systems.
+The checked-in adapter contract tests use a fake process result. The exact
+pinned framework commit's signed-ratification and retained-artifact suites pass
+(9 tests, 28 assertions). The shared workspace also contains a separate,
+modified `prf-ratification-demo` repository based on commit `13eed890`; its
+local API smoke and Clojure test suite passed (45 tests, 284 assertions). The
+EVM adapter was run against its exported bundle and returned an accepted
+ratification with `policyAuthorityVerified` false, `operationalAuthority`
+false, and rejection of a mutated signature. That service source and export
+fixture are not committed in this repository, so clean `prf-evm` checkouts
+cannot reproduce the integration without the separate service repository. The
+included test key is not externally authoritative, and scientific evidence
+content was not fetched. The other receipt verifiers remain injected trust
+boundaries; their test doubles do not independently reproduce those systems.
 
 ## Applicability and recovery
 
