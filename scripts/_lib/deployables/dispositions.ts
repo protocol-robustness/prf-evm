@@ -98,7 +98,7 @@ export function validateImplementationDispositions(
 }
 
 function dispositionTable(implementations: ImplementationDisposition[]): string {
-  const rows = [...implementations].sort((a, b) => a.contractName.localeCompare(b.contractName));
+  const rows = [...implementations].sort((a, b) => a.contractName < b.contractName ? -1 : a.contractName > b.contractName ? 1 : 0);
   return [
     '| Implementation | Status | Deployable | Scope |',
     '|---|---|---:|---|',

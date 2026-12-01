@@ -132,7 +132,7 @@ export function normalizeLogs(logs, contractsByAddress, fromBlock, toBlock) {
       const right = quantity(b[key], key);
       if (left !== right) return left < right ? -1 : 1;
     }
-    return a.blockHash.localeCompare(b.blockHash);
+    return a.blockHash < b.blockHash ? -1 : a.blockHash > b.blockHash ? 1 : 0;
   });
 }
 

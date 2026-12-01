@@ -10,6 +10,7 @@ const ROOT = /^0x[0-9a-f]{64}$/;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
 
 function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+function compareText(left, right) { return left < right ? -1 : left > right ? 1 : 0; }
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -158,11 +159,11 @@ export function replayRegistry(bootstrap, logs) {
   for (const [root, definition] of revisions) {
     if (definition.owner == null) throw new Error(`published definition lacks its owner commitment: ${root}`);
   }
-  const definitions = [...revisions.values()].sort((a, b) => a.revisionRoot.localeCompare(b.revisionRoot)).map((value) => ({ ...value, version: value.version.toString() }));
+  const definitions = [...revisions.values()].sort((a, b) => compareText(a.revisionRoot, b.revisionRoot)).map((value) => ({ ...value, version: value.version.toString() }));
   const canonicalRevisions = [...canonical.entries()].map(([key, revisionRoot]) => {
     const [scopeId, definitionId] = key.split(':');
     return { scopeId, definitionId, revisionRoot };
-  }).sort((a, b) => `${a.scopeId}:${a.definitionId}`.localeCompare(`${b.scopeId}:${b.definitionId}`));
-  const state = { schema: 'prf/registry-replay.v1', definitions, canonicalRevisions, scopeOwners: Object.fromEntries([...scopeOwners.entries()].sort(([a], [b]) => a.localeCompare(b))), selections };
+  }).sort((a, b) => compareText(`${a.scopeId}:${a.definitionId}`, `${b.scopeId}:${b.definitionId}`));
+  const state = { schema: 'prf/registry-replay.v1', definitions, canonicalRevisions, scopeOwners: Object.fromEntries([...scopeOwners.entries()].sort(([a], [b]) => compareText(a, b))), selections };
   return { ...state, replayRoot: `sha256:${sha256(Buffer.from(`prf.registry-replay.v1\n${canonicalJson(state)}`, 'utf8'))}` };
 }
