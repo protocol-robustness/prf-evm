@@ -40,7 +40,11 @@ node scripts/artifact-retrieval-receipt.mjs \
 
 The helper calls each node's Kubo `/api/v0/block/get` endpoint once per artifact,
 records an independent nonce and retrieval time, and writes receipts with
-exclusive-create semantics. The command exits nonzero if any retrieval is
+exclusive-create semantics. Receipt construction requires a canonical
+`sha256:` root or bare lowercase SHA-256 digest, supported CID, nonnegative safe
+byte length, nonempty identity/key labels, a 32-byte lowercase-hex nonce, a
+canonical UTC timestamp, and status zero or a valid HTTP status. The command
+exits nonzero if any retrieval is
 missing or fails byte/CID verification. Do not expose unauthenticated Kubo APIs
 to the public internet; place them behind operator-controlled authenticated
 access. Node identity and key fingerprint are supplied by the operator and are
