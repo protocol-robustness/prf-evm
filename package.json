@@ -32,7 +32,9 @@
     "network-deployment:test": "node --test scripts/test-network-deployment-tools.mjs",
     "network-vertical-slice:test": "forge test --match-path test/PrfNetworkVerticalSlice.t.sol",
     "network-vertical-slice:repro": "node scripts/reproduce-network-vertical-slice.mjs",
-    "network-qualification:test": "node --test scripts/test-network-qualification-gate.mjs"
+    "network-qualification:test": "node --test scripts/test-network-qualification-gate.mjs",
+    "network-freeze:verify": "node scripts/verify-network-foundation-freeze.mjs",
+    "network-freeze:test": "node --test scripts/test-network-foundation-freeze.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
