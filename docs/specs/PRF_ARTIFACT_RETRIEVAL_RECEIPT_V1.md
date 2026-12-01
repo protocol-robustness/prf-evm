@@ -18,12 +18,13 @@ The separate `scripts/artifact-car.mjs` command verifies a CARv1 archive for
 the manifest's raw root blocks:
 
 ```sh
-node scripts/artifact-car.mjs manifest.json archive.car
+node scripts/artifact-car.mjs manifest.json trusted-bootstrap.json archive.car
 ```
 
-It requires an exact manifest root set and one valid block for every raw CID.
-It does not traverse UnixFS or linked codecs, so it is not a recursive DAG
-closure verifier.
+It first checks that the manifest is pinned by the supplied trusted bootstrap,
+then requires an exact manifest root set and one valid block for every raw CID.
+The bootstrap source must be trusted out of band. It does not traverse UnixFS or
+linked codecs, so it is not a recursive DAG closure verifier.
 
 Run the client from a host that is not the artifact origin. Give it the pinned
 manifest and one descriptor per independently administered IPFS API:

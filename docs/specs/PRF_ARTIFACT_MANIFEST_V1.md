@@ -41,13 +41,16 @@ This manifest profile covers raw blocks only. It does not encode UnixFS links
 or prove that the listed roots are a complete linked content graph. The
 separate `scripts/artifact-car.mjs` verifier accepts a CARv1 archive whose roots
 are exactly the manifest CIDs and verifies that every raw root block is present
-once with matching bytes. Run it with:
+once with matching bytes. It first checks that the supplied manifest is pinned
+by the supplied trusted bootstrap. Run it with:
 
 ```sh
-node scripts/artifact-car.mjs manifest.json archive.car
+node scripts/artifact-car.mjs manifest.json trusted-bootstrap.json archive.car
 ```
 
-That check rejects missing, duplicate, unlisted, or corrupt raw root blocks. It
+The bootstrap file must come from an independently trusted source; the command
+checks the manifest binding but does not authenticate bootstrap distribution.
+The check rejects missing, duplicate, unlisted, or corrupt raw root blocks. It
 does not traverse UnixFS or other linked codecs. A successful manifest or CAR
 check does not prove replication, retrieval, retention, or continuous
 availability.

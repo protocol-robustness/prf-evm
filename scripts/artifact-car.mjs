@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { verifyArtifactManifest } from './artifact-manifest.mjs';
 import { cidRawSha256, verifyArtifactBytes } from './artifact-retrieval-receipt.mjs';
 
 function readVarint(bytes, offset) {
@@ -166,11 +167,13 @@ export function verifyArtifactCar({ carBytes, artifacts }) {
 }
 
 async function main() {
-  const [manifestPath, carPath] = process.argv.slice(2);
-  if (!manifestPath || !carPath) throw new Error('usage: node scripts/artifact-car.mjs <manifest.json> <archive.car>');
+  const [manifestPath, bootstrapPath, carPath] = process.argv.slice(2);
+  if (!manifestPath || !bootstrapPath || !carPath) throw new Error('usage: node scripts/artifact-car.mjs <manifest.json> <trusted-bootstrap.json> <archive.car>');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const bootstrap = JSON.parse(await readFile(bootstrapPath, 'utf8'));
+  verifyArtifactManifest(manifest, bootstrap);
   const result = verifyArtifactCar({ carBytes: await readFile(carPath), artifacts: manifest.artifacts });
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ manifestRoot: manifest.manifestRoot, ...result }, null, 2)}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
