@@ -255,19 +255,37 @@ contract PrfOperationsTest is Test {
         operations.recordDisposition(operationId, IPrfOperations.Disposition.Rejected, root, hex"01");
     }
 
+    function testRejectedDispositionEventBindsOperationEvidenceAndPolicy() public {
+        bytes32 operationId = _submit(12, VALID_UNTIL);
+        bytes32 dispositionRoot = keccak256("rejected-operation-evidence");
+        bytes32 authRoot = operations.dispositionAuthorizationRoot(
+            operationId, IPrfOperations.Disposition.Rejected, dispositionRoot
+        );
+        policy.setExpected(POLICY, authRoot, true);
+
+        vm.expectEmit(true, false, false, true, address(operations));
+        emit OperationDispositionRecorded(
+            operationId, IPrfOperations.Disposition.Rejected, dispositionRoot, POLICY
+        );
+        operations.recordDisposition(
+            operationId, IPrfOperations.Disposition.Rejected, dispositionRoot, hex"01"
+        );
+        assertEq(operations.submission(operationId).evidenceRoot, EVIDENCE);
+    }
+
     function testPermissionlessExpiryHasDeterministicTerminalEvidence() public {
         uint64 expiry = uint64(block.timestamp + 10);
         bytes32 operationId = _submit(10, expiry);
         vm.expectRevert(abi.encodeWithSelector(IPrfOperations.NotExpired.selector, expiry));
         operations.expire(operationId);
         vm.warp(expiry);
+        bytes32 expiryRoot = sha256(abi.encodePacked("prf.operation-expiry.v1", operationId, POLICY, uint256(expiry)));
+        vm.expectEmit(true, false, false, true, address(operations));
+        emit OperationDispositionRecorded(operationId, IPrfOperations.Disposition.Expired, expiryRoot, POLICY);
         operations.expire(operationId);
         IPrfOperations.Submission memory value = operations.submission(operationId);
         assertEq(uint8(value.disposition), uint8(IPrfOperations.Disposition.Expired));
-        assertEq(
-            value.dispositionRoot,
-            sha256(abi.encodePacked("prf.operation-expiry.v1", operationId, POLICY, uint256(expiry)))
-        );
+        assertEq(value.dispositionRoot, expiryRoot);
     }
 
     function testCancellationRequiresPinnedPolicyAuthorization() public {
@@ -276,6 +294,8 @@ contract PrfOperationsTest is Test {
         bytes32 authRoot =
             operations.dispositionAuthorizationRoot(operationId, IPrfOperations.Disposition.Cancelled, root);
         policy.setExpected(POLICY, authRoot, true);
+        vm.expectEmit(true, false, false, true, address(operations));
+        emit OperationDispositionRecorded(operationId, IPrfOperations.Disposition.Cancelled, root, POLICY);
         operations.cancel(operationId, hex"02");
         assertEq(uint8(operations.submission(operationId).disposition), uint8(IPrfOperations.Disposition.Cancelled));
     }
