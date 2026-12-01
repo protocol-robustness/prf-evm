@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
   "scope": "two local Anvil chains with separate observer processes",
-  "sourceRevision": "40e71ad3f29bd1cd02e115ce93681d05d04e0d50",
+  "sourceRevision": "cb9e36666351f75664d0e0c3fc416afc96eae18a",
   "command": "pnpm network-observer:local-anvil-repro",
   "sourceArtifacts": {
     "runner": {
@@ -14,7 +14,7 @@
     },
     "executionProof": {
       "path": "scripts/ethereum-execution-proof.mjs",
-      "sha256": "30d5b4aa087b181fbab72a5d34c9c7fe452fea9093c89adca5330b94a4645c26"
+      "sha256": "ccc24ef404f34563096161283096c8ee2190ab8cb8db9d47a4eebdab911f6495"
     },
     "keccak": {
       "path": "scripts/ethereum-keccak.mjs",
