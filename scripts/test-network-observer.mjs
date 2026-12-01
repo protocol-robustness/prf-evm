@@ -150,18 +150,20 @@ test('sync persists finalized event ranges and restart resumes without duplicate
   }
 });
 
-test('sync rejects eth_getLogs that omits a log present in canonical transaction receipts', async () => {
+test('sync rejects omitted logs and receipts not bound to their canonical block', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'prf-observer-omitted-log-'));
   const statePath = join(folder, 'observer-state.json');
   const blockHash = hash('2');
+  let receiptBlockHash = blockHash;
+  let queriedLogs = [];
   const rpc = async (_url, request) => {
     const { method, params, id } = JSON.parse(request.body);
     let result;
     if (method === 'eth_chainId') result = '0x14a34';
     else if (method === 'eth_getCode') result = '0x6000';
-    else if (method === 'eth_getLogs') result = [];
+    else if (method === 'eth_getLogs') result = queriedLogs;
     else if (method === 'eth_getTransactionReceipt') result = {
-      transactionHash: hash('b'), blockHash, blockNumber: '0x1', transactionIndex: '0x0', logs: [{ ...log(0, blockHash), blockNumber: '0x1' }],
+      transactionHash: hash('b'), blockHash: receiptBlockHash, blockNumber: '0x1', transactionIndex: '0x0', logs: [{ ...log(0, blockHash), blockNumber: '0x1' }],
     };
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = {
@@ -175,6 +177,12 @@ test('sync rejects eth_getLogs that omits a log present in canonical transaction
     await assert.rejects(
       syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
       /eth_getLogs result differs from logs reconstructed from canonical transaction receipts/,
+    );
+    queriedLogs = [{ ...log(0, blockHash), blockNumber: '0x1' }];
+    receiptBlockHash = hash('9');
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /transaction receipt is not bound to its canonical block position/,
     );
   } finally {
     await rm(folder, { recursive: true, force: true });
