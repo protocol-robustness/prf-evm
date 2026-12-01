@@ -110,6 +110,16 @@ async function main() {
     const replicatedCar = runIpfs(repos[1], ['dag', 'export', manifest.artifacts[0].cid, '--progress=false'], { binary: true });
     const verified = verifyArtifactCar({ carBytes: replicatedCar, artifacts: manifest.artifacts });
     if (!verified.verified) throw new Error('replicated DAG CAR failed artifact verification');
+    const tamperedCar = Buffer.from(replicatedCar);
+    tamperedCar[tamperedCar.length - 1] ^= 0x01;
+    let tamperRejected = false;
+    try {
+      verifyArtifactCar({ carBytes: tamperedCar, artifacts: manifest.artifacts });
+    } catch (error) {
+      if (!/does not match its CID digest/.test(error.message)) throw error;
+      tamperRejected = true;
+    }
+    if (!tamperRejected) throw new Error('replicated CAR verifier accepted a tampered block');
     process.stdout.write(`${JSON.stringify({
       schema: 'prf/local-kubo-replication-reproduction.v1',
       kuboVersion: version,
@@ -119,7 +129,8 @@ async function main() {
       artifactManifestRoot: manifest.manifestRoot,
       rootCids: verified.rootCids,
       verifiedBlocks: verified.blockCount,
-      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline',
+      tamperRejected,
+      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, exported and verified while node A was offline; a tampered exported block was rejected',
       limitation: 'two Kubo processes use independent local repositories on one host; this does not prove independent operators, production storage, retention, signed node identities, or deployment availability',
     }, null, 2)}\n`);
   } finally {
