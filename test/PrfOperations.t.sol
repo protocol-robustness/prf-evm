@@ -22,6 +22,26 @@ contract MockOperationsGenesis {
     }
 }
 
+contract ConfigurableOperationsGenesis {
+    bytes32 public immutable chainInstanceGenesisRoot;
+    bool private _sealed;
+    uint256 private _executionChainId;
+
+    constructor(bytes32 root_, bool sealed_, uint256 executionChainId_) {
+        chainInstanceGenesisRoot = root_;
+        _sealed = sealed_;
+        _executionChainId = executionChainId_;
+    }
+
+    function isSealedState() external view returns (bool) {
+        return _sealed;
+    }
+
+    function executionChainId() external view returns (uint256) {
+        return _executionChainId;
+    }
+}
+
 contract MockOperationPolicy is IPrfOperationPolicyEvaluator {
     bytes32 public expectedPolicyRoot;
     bytes32 public expectedAuthorizationRoot;
@@ -176,6 +196,35 @@ contract PrfOperationsTest is Test {
         registry.selectCanonical(SCOPE, DEF_ID, nextRoot);
         vm.expectRevert(abi.encodeWithSelector(IPrfOperations.InactiveRevision.selector, revisionRoot));
         _submit(2, VALID_UNTIL);
+    }
+
+    function testUnsealedWrongChainAndZeroGenesisAreRejectedAtSubmission() public {
+        IPrfChainInstanceGenesis wrongChainGenesis =
+            IPrfChainInstanceGenesis(address(new ConfigurableOperationsGenesis(keccak256("genesis"), true, block.chainid + 1)));
+        PrfOperations wrongChainOperations = new PrfOperations(
+            IPrfRegistry(address(registry)), wrongChainGenesis, IPrfOperationPolicyEvaluator(address(policy))
+        );
+        vm.expectRevert(IPrfOperations.InvalidGenesis.selector);
+        vm.prank(address(uint160(uint256(SUBMITTER))));
+        wrongChainOperations.submit(SCOPE, revisionRoot, POLICY, INPUT, EVIDENCE, SUBMITTER, 20, VALID_UNTIL);
+
+        IPrfChainInstanceGenesis unsealedGenesis =
+            IPrfChainInstanceGenesis(address(new ConfigurableOperationsGenesis(keccak256("genesis"), false, block.chainid)));
+        PrfOperations unsealedOperations = new PrfOperations(
+            IPrfRegistry(address(registry)), unsealedGenesis, IPrfOperationPolicyEvaluator(address(policy))
+        );
+        vm.expectRevert(IPrfOperations.InvalidGenesis.selector);
+        vm.prank(address(uint160(uint256(SUBMITTER))));
+        unsealedOperations.submit(SCOPE, revisionRoot, POLICY, INPUT, EVIDENCE, SUBMITTER, 21, VALID_UNTIL);
+
+        IPrfChainInstanceGenesis zeroRootGenesis =
+            IPrfChainInstanceGenesis(address(new ConfigurableOperationsGenesis(bytes32(0), true, block.chainid)));
+        PrfOperations zeroRootOperations = new PrfOperations(
+            IPrfRegistry(address(registry)), zeroRootGenesis, IPrfOperationPolicyEvaluator(address(policy))
+        );
+        vm.expectRevert(IPrfOperations.InvalidGenesis.selector);
+        vm.prank(address(uint160(uint256(SUBMITTER))));
+        zeroRootOperations.submit(SCOPE, revisionRoot, POLICY, INPUT, EVIDENCE, SUBMITTER, 22, VALID_UNTIL);
     }
 
     function testAuthorizedDispositionIsWriteOnceAndBoundToPinnedPolicy() public {
