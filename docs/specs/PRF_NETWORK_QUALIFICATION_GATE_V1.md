@@ -2,7 +2,9 @@
 
 `scripts/network-qualification-gate.mjs` is a fail-closed composer for a future
 `prf/network-pilot-qualification.v1` bundle. It requires the current frozen
-specification root and an exact `qualificationRoot` over the complete bundle, a
+specification root and recomputes `qualificationRoot` from the canonical full
+bundle, including reviewer identity and signing-key ID but excluding the root
+field and signature bytes, a
 verified Base Sepolia deployment and bootstrap, two
 storage operators and two head-source operators with distinct identity and
 independence groups, two independent node receipts with identical
@@ -22,13 +24,12 @@ bootstrap by its exact canonical SHA-256 root before checking its
 `artifactManifestRoot`. The gate checks that every listed root has two replica
 receipts and rejects unlisted roots. The bootstrap loader itself must be
 configured from an independently trusted source.
-The reviewer verifier must reconstruct the canonical full-bundle bytes, check
-that they match `qualificationRoot`, and verify the reviewer signature over
-that root. Deployment, node, evidence, and reviewer verifiers remain injected
-and must be independently configured. Manifest tests establish local canonical
-root and bootstrap-binding behavior only; they do not establish a trusted
-bootstrap distribution, live replication, independent review, or a Base
-Sepolia receipt.
+The reviewer verifier must verify the reviewer signature over the recomputed
+root. Deployment, node, evidence, and reviewer verifiers remain injected and
+must be independently configured. Local tests establish canonical bundle-root
+recomputation and bootstrap-binding behavior only; they do not establish a
+trusted bootstrap distribution, live replication, independent review, or a
+Base Sepolia receipt.
 
 Mandatory negative-test groups cover unauthorized updates; stale and competing
 checkpoints; duplicate signatures; duplicate operation effects; wrong domain
