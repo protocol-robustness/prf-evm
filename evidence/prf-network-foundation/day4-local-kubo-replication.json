@@ -1,0 +1,37 @@
+{
+  "schema": "prf/network-foundation-local-kubo-evidence.v1",
+  "scope": "same-host local process reproduction",
+  "sourceRevision": "734398bb8d296f1c5b740c92e06fa678bdd1355d",
+  "command": "pnpm availability:local-kubo-repro",
+  "sourceArtifacts": {
+    "runner": {
+      "path": "scripts/reproduce-local-kubo-replication.mjs",
+      "sha256": "badda6d07d1cb9673c54be06aff473f41168519cfe98878f0b74e952ac754932"
+    },
+    "car": {
+      "path": "test/fixtures/prf-artifact-dag-pb-v1.car",
+      "sha256": "c9c2460a115f7f74222804bde145528bfba1b02ab0cea6005ccc93eacdc3d155"
+    },
+    "manifest": {
+      "path": "test/fixtures/prf-artifact-dag-pb-v1.json",
+      "sha256": "97d7f07ad654080edf83c84965025aa8e454434ae782b84acacce956cc9baeeb"
+    }
+  },
+  "observation": {
+    "kuboVersion": "ipfs version 0.9.0",
+    "nodeProcesses": 2,
+    "separateRepositoryPaths": true,
+    "firstNodeStoppedBeforeSecondExport": true,
+    "artifactManifestRoot": "sha256:04907c0326e0119e77173eab463f75450e67cb7bc0ec578d82b294820a389937",
+    "rootCids": [
+      "bafybeifvz53ljctgpc45xvk5ozf4ajc5l7ubao5xpytgq3ws5p3ucsrocy"
+    ],
+    "verifiedBlocks": 3,
+    "result": "Complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline."
+  },
+  "limitations": [
+    "Both Kubo processes and repositories ran on one host.",
+    "This does not establish independent operators, production storage, retention, signed node identities, or deployed availability.",
+    "The CAR verifier checks raw and dag-pb block closure; it does not decode UnixFS file semantics."
+  ]
+}
