@@ -48,6 +48,8 @@ test('bootstrap candidate requires Base Sepolia, pinned deployment, retention, a
   assert.throws(() => validateBootstrapCandidate(grouped), /distinct origins, identities, and independence groups/);
   const duplicateOrigin = candidate(); duplicateOrigin.storage.nodes[1].url = 'https://storage-a.example/alternate-api';
   assert.throws(() => validateBootstrapCandidate(duplicateOrigin), /distinct origins/);
+  const zeroAddress = candidate(); zeroAddress.contracts[0].address = `0x${'0'.repeat(40)}`;
+  assert.throws(() => validateBootstrapCandidate(zeroAddress), /deployment address must be nonzero/);
   const credentialedUrl = candidate(); credentialedUrl.headSources[0].url = 'https://token:secret@head-a.example';
   assert.throws(() => validateBootstrapCandidate(credentialedUrl), /credential-free HTTPS/);
   const short = candidate(); short.storage.retentionDays = 30;

@@ -93,6 +93,10 @@ test('qualification requires the complete unique foundation deployment closure',
   duplicateAddress.deployment.contracts[1].address = duplicateAddress.deployment.contracts[0].address;
   refreshRoot(duplicateAddress);
   await assert.rejects(qualifyNetworkPilot(duplicateAddress, verifiers), /roles and addresses must be unique/);
+  const zeroAddress = bundle();
+  zeroAddress.deployment.contracts[0].address = `0x${'0'.repeat(40)}`;
+  refreshRoot(zeroAddress);
+  await assert.rejects(qualifyNetworkPilot(zeroAddress, verifiers), /deployment address must be nonzero/);
 });
 
 test('qualification fails on node disagreement, shared operators, or incomplete ranges', async () => {

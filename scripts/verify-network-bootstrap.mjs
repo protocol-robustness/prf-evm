@@ -61,6 +61,7 @@ export function validateBootstrapCandidate(candidate) {
   const contractRoles = new Set();
   for (const contract of candidate.contracts) {
     if (!contract.role || !ADDRESS.test(contract.address ?? '') || !HASH.test(contract.runtimeCodeHash ?? '') || !Array.isArray(contract.dependencies)) throw new Error('each contract needs a role, address, runtime code hash, and dependency list');
+    if (/^0x0{40}$/i.test(contract.address)) throw new Error(`${contract.role} deployment address must be nonzero`);
     if (contractAddresses.has(contract.address.toLowerCase()) || contractRoles.has(contract.role)) throw new Error('contract roles and addresses must be unique');
     contractAddresses.add(contract.address.toLowerCase());
     contractRoles.add(contract.role);

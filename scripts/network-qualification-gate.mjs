@@ -56,6 +56,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   const deploymentAddresses = new Set();
   for (const contract of bundle.deployment.contracts) {
     if (!contract.role || !/^0x[0-9a-f]{40}$/i.test(contract.address ?? '') || !HEX_HASH.test(contract.runtimeCodeHash ?? '')) throw new Error('each deployed contract needs a role, address, and runtime code hash');
+    if (/^0x0{40}$/i.test(contract.address)) throw new Error(`${contract.role} deployment address must be nonzero`);
     const address = contract.address.toLowerCase();
     if (deploymentRoles.has(contract.role) || deploymentAddresses.has(address)) throw new Error('deployed contract roles and addresses must be unique');
     deploymentRoles.add(contract.role);
