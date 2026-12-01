@@ -5,6 +5,8 @@ const ROOT = /^sha256:[0-9a-f]{64}$/;
 const HEX_HASH = /^0x[0-9a-f]{64}$/i;
 export const QUALIFICATION_FREEZE_ROOT = 'sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d';
 const QUALIFICATION_DOMAIN = 'prf.network-pilot-qualification.v1\n';
+const QUALIFICATION_ATTEMPT_DOMAIN = 'prf.network-pilot-qualification-attempt.v1\n';
+const QUALIFICATION_ATTEMPT_RECORD_DOMAIN = 'prf.network-pilot-qualification-attempt-record.v1\n';
 
 export const REQUIRED_NEGATIVE_TESTS = [
   'unauthorizedUpdates',
@@ -44,6 +46,19 @@ export function computeNetworkQualificationRoot(bundle) {
   const { signature: _signature, ...reviewerIdentity } = independentReviewer;
   const payload = { ...contents, independentReviewer: reviewerIdentity };
   const digest = createHash('sha256').update(QUALIFICATION_DOMAIN + canonicalJson(payload), 'utf8').digest('hex');
+  return `sha256:${digest}`;
+}
+
+export function computeNetworkQualificationAttemptRoot(bundle) {
+  if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) throw new Error('qualification attempt bundle object is required');
+  const digest = createHash('sha256').update(QUALIFICATION_ATTEMPT_DOMAIN + canonicalJson(bundle), 'utf8').digest('hex');
+  return `sha256:${digest}`;
+}
+
+export function computeNetworkQualificationAttemptRecordRoot(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('qualification attempt record object is required');
+  const { attemptRecordRoot: _attemptRecordRoot, ...contents } = record;
+  const digest = createHash('sha256').update(QUALIFICATION_ATTEMPT_RECORD_DOMAIN + canonicalJson(contents), 'utf8').digest('hex');
   return `sha256:${digest}`;
 }
 
@@ -187,4 +202,36 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     productionSecurityAcceptance: false,
     limitation: 'qualification is limited to this pinned testnet pilot and its verified evidence window',
   };
+}
+
+export async function evaluateNetworkPilotQualification(bundle, verifiers) {
+  const attemptRoot = computeNetworkQualificationAttemptRoot(bundle);
+  try {
+    const qualificationReceipt = await qualifyNetworkPilot(bundle, verifiers);
+    const record = {
+      schema: 'prf/network-pilot-qualification-attempt.v1',
+      status: 'qualified-testnet-pilot',
+      attemptRoot,
+      qualificationRoot: qualificationReceipt.qualificationRoot,
+      qualificationReceipt,
+      reason: null,
+      realFunds: false,
+      productionSecurityAcceptance: false,
+    };
+    record.attemptRecordRoot = computeNetworkQualificationAttemptRecordRoot(record);
+    return record;
+  } catch (error) {
+    const record = {
+      schema: 'prf/network-pilot-qualification-attempt.v1',
+      status: 'blocked/rework',
+      attemptRoot,
+      qualificationRoot: null,
+      qualificationReceipt: null,
+      reason: error instanceof Error ? error.message : 'qualification failed for an unknown reason',
+      realFunds: false,
+      productionSecurityAcceptance: false,
+    };
+    record.attemptRecordRoot = computeNetworkQualificationAttemptRecordRoot(record);
+    return record;
+  }
 }

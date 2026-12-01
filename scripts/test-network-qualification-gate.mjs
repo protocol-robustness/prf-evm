@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeNetworkQualificationRoot, qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
+import { computeNetworkQualificationAttemptRecordRoot, computeNetworkQualificationAttemptRoot, computeNetworkQualificationRoot, evaluateNetworkPilotQualification, qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
 import { bindArtifactManifestVerifier, computeNetworkBootstrapRoot, createArtifactManifest } from './artifact-manifest.mjs';
 import { REQUIRED_NETWORK_CONTRACT_ROLES } from './verify-network-bootstrap.mjs';
 import { createHash } from 'node:crypto';
@@ -66,6 +66,28 @@ test('qualification receipt requires matching independent nodes and all evidence
   assert.equal(receipt.productionSecurityAcceptance, false);
   assert.equal(receipt.checkpointRoot, root(5));
   assert.equal(Object.keys(receipt.negativeTestRoots).length, REQUIRED_NEGATIVE_TESTS.length);
+});
+
+test('qualification attempt records blocked rework against the exact input without issuing a success receipt', async () => {
+  const incomplete = bundle();
+  incomplete.nodes[0].completeFinalizedRange = false;
+  refreshRoot(incomplete);
+  const blocked = await evaluateNetworkPilotQualification(incomplete, verifiers);
+  assert.equal(blocked.schema, 'prf/network-pilot-qualification-attempt.v1');
+  assert.equal(blocked.status, 'blocked/rework');
+  assert.equal(blocked.attemptRoot, computeNetworkQualificationAttemptRoot(incomplete));
+  assert.equal(blocked.qualificationRoot, null);
+  assert.equal(blocked.qualificationReceipt, null);
+  assert.match(blocked.reason, /complete finalized event range/);
+  assert.equal(blocked.productionSecurityAcceptance, false);
+  assert.equal(blocked.attemptRecordRoot, computeNetworkQualificationAttemptRecordRoot(blocked));
+  assert.notEqual(computeNetworkQualificationAttemptRecordRoot({ ...blocked, status: 'qualified-testnet-pilot' }), blocked.attemptRecordRoot);
+
+  const qualified = await evaluateNetworkPilotQualification(bundle(), verifiers);
+  assert.equal(qualified.status, 'qualified-testnet-pilot');
+  assert.ok(qualified.qualificationReceipt);
+  assert.equal(qualified.attemptRoot, computeNetworkQualificationAttemptRoot(bundle()));
+  assert.equal(qualified.attemptRecordRoot, computeNetworkQualificationAttemptRecordRoot(qualified));
 });
 
 test('qualification root binds every bundle field and reviewer identity', async () => {
