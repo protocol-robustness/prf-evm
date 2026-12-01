@@ -1,0 +1,40 @@
+{
+  "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
+  "scope": "two local Anvil chains with separate observer processes",
+  "sourceRevision": "e7b5df5b2c8514ade0d5b6737a4d5e2c9adf1914",
+  "command": "pnpm network-observer:local-anvil-repro",
+  "sourceArtifacts": {
+    "runner": {
+      "path": "scripts/reproduce-local-anvil-observer-replication.mjs",
+      "sha256": "3045324eab03948732666631baedc9d3131fd2eff75d930a8d60e36a6f942dc1"
+    },
+    "fixture": {
+      "path": "test/fixtures/PrfNetworkObserverReplicaFixture.sol",
+      "sha256": "53fb868d25f03ffa5911e0dc1734ddba481580b4e377dd812785d6228e212195"
+    },
+    "packageManifest": {
+      "path": "package.json",
+      "sha256": "5fbcbdd9dcb05727dbd909b462b44b66754c9d06d25e2b5d407b67dec7fa8b94"
+    }
+  },
+  "result": {
+    "chainId": "84532",
+    "genesisBlockHash": "0xc56b8342e33b57477139f45874ae699b6fe1ca1a65d089b78c34dabc3206e07b",
+    "fixtureAddress": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+    "runtimeCodeHash": "0x1c8341ba8d315cc069adb624f687b221d23009034fc07dbc4987c3abd070cd56",
+    "nodeCount": 2,
+    "observerProcessCount": 2,
+    "cursor": {
+      "number": 3,
+      "hash": "0x18550354d87d38691df1693cb347f8d15beccd316a5d4decdda03aaed1bea7a3"
+    },
+    "eventCount": 2,
+    "observerStateRoot": "sha256:a752b9c3f83f355fe9dedbc465f732ceec55246bbda6e0af2e55373464e7c0be",
+    "rootAgreement": true
+  },
+  "limitations": [
+    "The two Anvil chains and observers ran on one host; this is not evidence of independent operators.",
+    "Source identities are local declarations and are not authenticated.",
+    "Matching RPC histories do not prove complete event delivery or an independent finalized EVM event proof."
+  ]
+}
