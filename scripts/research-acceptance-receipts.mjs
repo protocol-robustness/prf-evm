@@ -145,9 +145,17 @@ export async function buildApplicabilityAssessment(input, { verifyAssessmentPoli
       if (observationRoots.has(observationRoot)) throw new Error('duplicate head-observation receipt');
       observationRoots.add(observationRoot);
       if (!observation.sourceIdentity || !observation.independenceGroup || observation.checkpointRoot !== asOfCheckpointRoot) throw new Error('head observations must identify independent sources reporting the assessed checkpoint');
-      if (!verifierAccepted(await verifyHeadObservation(observationRoot, observation))) throw new Error('head observation verifier rejected a receipt');
-      sources.add(observation.sourceIdentity);
-      independenceGroups.add(observation.independenceGroup);
+      const verified = await verifyHeadObservation(observationRoot, observation);
+      if (verified === null || typeof verified !== 'object' || verified.valid !== true) {
+        throw new Error('head observation verifier rejected a receipt');
+      }
+      if (
+        verified.sourceIdentity !== observation.sourceIdentity
+          || verified.independenceGroup !== observation.independenceGroup
+          || verified.checkpointRoot !== asOfCheckpointRoot
+      ) throw new Error('head observation verifier binding differs from the receipt identity, group, or checkpoint');
+      sources.add(verified.sourceIdentity);
+      independenceGroups.add(verified.independenceGroup);
     }
     if (sources.size < 2 || independenceGroups.size < 2) throw new Error('current-observed requires two distinct configured independence groups');
   }

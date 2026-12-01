@@ -114,15 +114,34 @@ test('current applicability requires two verifier-approved independent source gr
       { root: root(67), sourceIdentity: 'b', independenceGroup: 'operator-b', checkpointRoot: root(65) },
     ],
   };
+  const verifyObservation = async (_root, observation) => ({
+    valid: true,
+    sourceIdentity: observation.sourceIdentity,
+    independenceGroup: observation.independenceGroup,
+    checkpointRoot: observation.checkpointRoot,
+  });
   const assessment = await buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => true,
-    verifyHeadObservation: async () => true,
+    verifyHeadObservation: verifyObservation,
   });
   assert.equal(assessment.outcome, 'current-observed');
   assert.equal(assessment.historyDisposition, 'historical receipts are retained; this assessment does not overwrite them');
   const sameOperator = { ...base, headObservations: base.headObservations.map((entry) => ({ ...entry, independenceGroup: 'operator-a' })) };
-  await assert.rejects(buildApplicabilityAssessment(sameOperator, { verifyAssessmentPolicy: async () => true, verifyHeadObservation: async () => true }), /distinct configured independence groups/);
-  await assert.rejects(buildApplicabilityAssessment({ ...base, outcome: 'invalidated' }, { verifyAssessmentPolicy: async () => true, verifyHeadObservation: async () => true }), /dependency-change roots/);
+  await assert.rejects(buildApplicabilityAssessment(sameOperator, { verifyAssessmentPolicy: async () => true, verifyHeadObservation: verifyObservation }), /distinct configured independence groups/);
+  await assert.rejects(buildApplicabilityAssessment({ ...base, outcome: 'invalidated' }, { verifyAssessmentPolicy: async () => true, verifyHeadObservation: verifyObservation }), /dependency-change roots/);
+  await assert.rejects(buildApplicabilityAssessment(base, {
+    verifyAssessmentPolicy: async () => true,
+    verifyHeadObservation: async () => ({ valid: true }),
+  }), /binding differs from the receipt identity/);
+  await assert.rejects(buildApplicabilityAssessment(base, {
+    verifyAssessmentPolicy: async () => true,
+    verifyHeadObservation: async (_root, observation) => ({
+      valid: true,
+      sourceIdentity: observation.sourceIdentity,
+      independenceGroup: 'one-shared-group',
+      checkpointRoot: observation.checkpointRoot,
+    }),
+  }), /binding differs from the receipt identity/);
 });
 
 test('structured negative policy and head-observation verifier results fail closed', async () => {
@@ -140,10 +159,20 @@ test('structured negative policy and head-observation verifier results fail clos
   }), /head observation verifier rejected/);
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => ({ valid: false }),
-    verifyHeadObservation: async () => ({ valid: true }),
+    verifyHeadObservation: async (_root, observation) => ({
+      valid: true,
+      sourceIdentity: observation.sourceIdentity,
+      independenceGroup: observation.independenceGroup,
+      checkpointRoot: observation.checkpointRoot,
+    }),
   }), /assessment policy verifier rejected/);
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => ({ accepted: false }),
-    verifyHeadObservation: async () => true,
+    verifyHeadObservation: async (_root, observation) => ({
+      valid: true,
+      sourceIdentity: observation.sourceIdentity,
+      independenceGroup: observation.independenceGroup,
+      checkpointRoot: observation.checkpointRoot,
+    }),
   }), /assessment policy verifier rejected/);
 });
