@@ -87,6 +87,10 @@ export function validateBootstrap(bootstrap) {
   if (!Number.isSafeInteger(bootstrap.startBlock) || bootstrap.startBlock < 1) throw new Error('startBlock must be a positive safe integer');
   if (!Number.isSafeInteger(bootstrap.chunkSize) || bootstrap.chunkSize < 1 || bootstrap.chunkSize > 10_000) throw new Error('chunkSize must be from 1 through 10000');
   normalizeHash(bootstrap.genesisBlockHash, 'genesisBlockHash');
+  normalizeHash(bootstrap.startBlockHash, 'startBlockHash');
+  if (bootstrap.startBlock === 1 && bootstrap.startBlockHash.toLowerCase() !== bootstrap.genesisBlockHash.toLowerCase()) {
+    throw new Error('startBlockHash must equal genesisBlockHash when startBlock is 1');
+  }
   if (typeof bootstrap.artifactManifestRoot !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(bootstrap.artifactManifestRoot)) throw new Error('bootstrap must pin a lowercase artifactManifestRoot');
   if (!Array.isArray(bootstrap.contracts) || bootstrap.contracts.length === 0) throw new Error('bootstrap must pin at least one event contract');
   const addresses = new Set();
@@ -202,6 +206,9 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
     const anchorNumber = BigInt(bootstrap.startBlock - 1);
     const anchor = await rpc('eth_getBlockByNumber', [hex(anchorNumber), false]);
     if (!anchor) throw new Error('unable to fetch event-range anchor block');
+    if (normalizeHash(anchor.hash, 'event-range anchor block hash') !== bootstrap.startBlockHash.toLowerCase()) {
+      throw new Error('event-range anchor block hash differs from trusted bootstrap');
+    }
     state = {
       schema: 'prf/network-observer-state.v1', chainId: String(bootstrap.chainId),
       genesisBlockHash: bootstrap.genesisBlockHash.toLowerCase(),

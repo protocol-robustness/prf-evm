@@ -16,6 +16,7 @@ The operator supplies a `prf/network-observer-bootstrap.v1` JSON file with:
   "genesisBlockHash": "0x<64 hex digits>",
   "artifactManifestRoot": "sha256:<64 lowercase hex digits>",
   "startBlock": 1,
+  "startBlockHash": "0x<hash of block startBlock - 1>",
   "chunkSize": 500,
   "finality": { "mode": "tag", "tag": "finalized" },
   "contracts": [
@@ -26,8 +27,9 @@ The operator supplies a `prf/network-observer-bootstrap.v1` JSON file with:
 
 For a network without a usable `finalized` or `safe` RPC tag, configure a
 positive confirmation depth. The bootstrap's chain ID, genesis hash, event
-start block, finality rule, contract addresses, and Ethereum Keccak-256 runtime
-code hashes are checked before ingestion. It must be obtained from independently
+start block and its preceding block hash, finality rule, contract addresses,
+and Ethereum Keccak-256 runtime code hashes are checked before ingestion. It
+must be obtained from independently
 trusted public deployment evidence; this repository does not publish a pilot
 bootstrap because no approved deployment exists.
 
@@ -45,7 +47,10 @@ block ranges, retains full raw logs, rejects removed/out-of-range/unpinned logs,
 orders by block, transaction, and log index, deduplicates exact repeats, checks
 each log's block hash, and atomically replaces its state file with the event
 range and cursor together. The state records a canonical SHA-256 fingerprint
-of the complete trusted bootstrap. A restart requires the same bootstrap,
+of the complete trusted bootstrap. A fresh sync checks that the RPC's
+`startBlock - 1` block hash equals the trusted `startBlockHash`, preventing the
+queried RPC from choosing an uncommitted initial range anchor. A restart
+requires the same bootstrap,
 rejects a cursor before its configured start-block anchor, validates that stored
 logs stay in the configured range and remain ordered/unique, then checks chain
 genesis, deployment code, and the cursor block hash before continuing. A cursor

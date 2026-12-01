@@ -21,7 +21,7 @@ function candidate() {
   };
   return {
     schema: 'prf/network-bootstrap-candidate.v1',
-    network: { chainId: '84532', genesisBlockHash: hash('1'), startBlock: 100, chunkSize: 500, finality: { tag: 'finalized' } },
+    network: { chainId: '84532', genesisBlockHash: hash('1'), startBlock: 100, startBlockHash: hash('1'), chunkSize: 500, finality: { tag: 'finalized' } },
     prfGenesisRoot: root(1), initialPolicyRoot: root(2), initialMembershipRoot: root(3), artifactManifestRoot: root(4),
     contracts: Object.keys(dependencies).map((role, i) => ({ role, address: `0x${String(i + 1).padStart(40, '0')}`, runtimeCodeHash: codeHash, dependencies: dependencies[role] })),
     storage: { retentionDays: 90, nodes: [
@@ -54,6 +54,10 @@ test('bootstrap candidate requires Base Sepolia, pinned deployment, retention, a
   assert.throws(() => validateBootstrapCandidate(credentialedUrl), /credential-free HTTPS/);
   const short = candidate(); short.storage.retentionDays = 30;
   assert.throws(() => validateBootstrapCandidate(short), /at least 90 days/);
+  const missingStartAnchor = candidate(); delete missingStartAnchor.network.startBlockHash;
+  assert.throws(() => validateBootstrapCandidate(missingStartAnchor), /startBlockHash/);
+  const wrongGenesisAnchor = candidate(); wrongGenesisAnchor.network.startBlock = 1; wrongGenesisAnchor.network.startBlockHash = hash('2');
+  assert.throws(() => validateBootstrapCandidate(wrongGenesisAnchor), /must equal genesisBlockHash/);
   const unresolved = candidate(); unresolved.contracts[1].dependencies.push('missing-contract');
   assert.throws(() => validateBootstrapCandidate(unresolved), /unresolved dependency/);
   const cyclic = candidate(); cyclic.contracts[0].dependencies.push('authorityAdapter');
@@ -88,19 +92,33 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test('bootstrap refuses an RPC event-range anchor that differs from the candidate pin', async () => {
+  const pinned = candidate(); pinned.network.startBlockHash = hash('2');
+  const fetchImpl = async (_url, request) => {
+    const { method, params, id } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { hash: hash('1') }
+        : method === 'eth_getBlockByNumber' && params[0] === '0x63' ? { hash: hash('3') }
+          : method === 'eth_getCode' ? '0x6000' : null;
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+  };
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: pinned, rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl }), /anchor block hash differs from candidate bootstrap/);
+});
+
 test('bootstrap refuses wrong RPC genesis or runtime bytecode', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prf-bootstrap-negative-'));
   const outputPath = join(directory, 'bootstrap.json');
   const fetchImpl = async (_url, request) => {
-    const { method, id } = JSON.parse(request.body);
+    const { method, params, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
-      : method === 'eth_getBlockByNumber' ? { hash: hash('2') }
+      : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { hash: hash('2') }
+        : method === 'eth_getBlockByNumber' ? { hash: hash('1') }
         : method === 'eth_getCode' ? '0x6000' : null;
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
     await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /genesis block hash differs/);
-    const wrongCode = candidate(); wrongCode.network.genesisBlockHash = hash('2'); wrongCode.contracts[0].runtimeCodeHash = hash('f');
+    const wrongCode = candidate(); wrongCode.network.genesisBlockHash = hash('2'); wrongCode.network.startBlockHash = hash('1'); wrongCode.contracts[0].runtimeCodeHash = hash('f');
     await assert.rejects(verifyAndWriteBootstrap({ candidate: wrongCode, rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /runtime code mismatch/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -10,6 +10,7 @@ const bootstrap = {
   schema: 'prf/network-observer-bootstrap.v1',
   chainId: '84532',
   genesisBlockHash: hash('1'),
+  startBlockHash: hash('1'),
   artifactManifestRoot: 'sha256:' + '0'.repeat(64),
   startBlock: 1,
   chunkSize: 100,

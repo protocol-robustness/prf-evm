@@ -43,6 +43,10 @@ export function validateBootstrapCandidate(candidate) {
   if (candidate.network?.chainId !== '84532') throw new Error('pilot bootstrap must pin Base Sepolia chain ID 84532');
   if (!HASH.test(candidate.network.genesisBlockHash ?? '')) throw new Error('network genesis block hash is required');
   if (!Number.isSafeInteger(candidate.network.startBlock) || candidate.network.startBlock < 1) throw new Error('network startBlock must be a positive safe integer');
+  if (!HASH.test(candidate.network.startBlockHash ?? '')) throw new Error('network startBlockHash is required');
+  if (candidate.network.startBlock === 1 && candidate.network.startBlockHash.toLowerCase() !== candidate.network.genesisBlockHash.toLowerCase()) {
+    throw new Error('network startBlockHash must equal genesisBlockHash when startBlock is 1');
+  }
   if (!Number.isSafeInteger(candidate.network.chunkSize) || candidate.network.chunkSize < 1 || candidate.network.chunkSize > 10_000) throw new Error('network chunkSize must be from 1 through 10000');
   const finality = candidate.network.finality;
   const hasFinalityTag = finality && Object.hasOwn(finality, 'tag');
@@ -131,6 +135,8 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
   if (chainId !== BigInt(candidate.network.chainId)) throw new Error('RPC chain ID differs from candidate bootstrap');
   const genesis = await rpc('eth_getBlockByNumber', ['0x0', false]);
   if (!genesis || genesis.hash?.toLowerCase() !== candidate.network.genesisBlockHash.toLowerCase()) throw new Error('RPC genesis block hash differs from candidate bootstrap');
+  const anchor = await rpc('eth_getBlockByNumber', [`0x${(candidate.network.startBlock - 1).toString(16)}`, false]);
+  if (!anchor || anchor.hash?.toLowerCase() !== candidate.network.startBlockHash.toLowerCase()) throw new Error('RPC event-range anchor block hash differs from candidate bootstrap');
   const contractChecks = [];
   for (const contract of candidate.contracts) {
     const code = await rpc('eth_getCode', [contract.address, 'latest']);
@@ -145,6 +151,7 @@ export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, d
     chainId: candidate.network.chainId,
     genesisBlockHash: candidate.network.genesisBlockHash.toLowerCase(),
     startBlock: candidate.network.startBlock,
+    startBlockHash: candidate.network.startBlockHash.toLowerCase(),
     chunkSize: candidate.network.chunkSize,
     finality: candidate.network.finality.tag
       ? { mode: 'tag', tag: candidate.network.finality.tag }

@@ -44,7 +44,7 @@ manifest. This establishes manifest completeness only when the bootstrap
 loader is independently trusted; it does not establish artifact availability.
 
 The generated `prf/network-bootstrap.v1` exposes the observer's required
-top-level fields (`chainId`, `genesisBlockHash`, `startBlock`, `chunkSize`,
+top-level fields (`chainId`, `genesisBlockHash`, `startBlock`, `startBlockHash`, `chunkSize`,
 `finality`, and `contracts`), so it can be passed directly to
 `scripts/network-observer.mjs` after the endpoint inputs are independently
 approved.

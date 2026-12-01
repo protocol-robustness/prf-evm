@@ -24,6 +24,7 @@ const bootstrap = () => ({
   schema: 'prf/network-observer-bootstrap.v1',
   chainId: '84532',
   genesisBlockHash: hash('1'),
+  startBlockHash: hash('1'),
   artifactManifestRoot: 'sha256:' + '0'.repeat(64),
   startBlock: 1,
   chunkSize: 2,
@@ -52,15 +53,16 @@ test('bootstrap requires finality, chain genesis, and pinned contract code', () 
 
 test('bootstrap fingerprint is key-order independent and binds observer configuration', () => {
   const value = bootstrap();
-  const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, artifactManifestRoot: value.artifactManifestRoot, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
+  const reordered = { contracts: value.contracts, finality: value.finality, chunkSize: value.chunkSize, startBlock: value.startBlock, startBlockHash: value.startBlockHash, artifactManifestRoot: value.artifactManifestRoot, genesisBlockHash: value.genesisBlockHash, chainId: value.chainId, schema: value.schema };
   assert.equal(bootstrapFingerprint(value), bootstrapFingerprint(reordered));
   assert.notEqual(bootstrapFingerprint(value), bootstrapFingerprint({ ...value, chunkSize: value.chunkSize + 1 }));
+  assert.throws(() => bootstrapFingerprint({ ...value, startBlockHash: hash('2') }), /must equal genesisBlockHash/);
 });
 
 test('restart rejects a persisted cursor before the configured bootstrap anchor', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'prf-observer-anchor-'));
   const statePath = join(folder, 'observer-state.json');
-  const config = { ...bootstrap(), startBlock: 2 };
+  const config = { ...bootstrap(), startBlock: 2, startBlockHash: hash('2') };
   await writeFile(statePath, JSON.stringify({
     schema: 'prf/network-observer-state.v1', chainId: config.chainId,
     genesisBlockHash: config.genesisBlockHash, bootstrapFingerprint: bootstrapFingerprint(config),
@@ -69,6 +71,7 @@ test('restart rejects a persisted cursor before the configured bootstrap anchor'
   const rpc = async (_url, request) => {
     const { method, params, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getCode' ? '0x6000'
       : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { number: '0x0', hash: hash('1') }
         : null;
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
@@ -134,6 +137,26 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.equal(rebuilt.addedLogs, 1);
     assert.equal(JSON.parse(await readFile(rebuilt.reorgArchivePath, 'utf8')).cursor.hash, hash('c'));
     assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hash('d'));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('fresh sync rejects an RPC supplied event-range anchor that differs from bootstrap', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'prf-observer-wrong-anchor-'));
+  const statePath = join(folder, 'observer-state.json');
+  const config = { ...bootstrap(), startBlock: 2, startBlockHash: hash('2') };
+  const rpc = async (_url, request) => {
+    const { method, params, id } = JSON.parse(request.body);
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getCode' ? '0x6000'
+      : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { number: '0x0', hash: hash('1') }
+        : method === 'eth_getBlockByNumber' && params[0] === '0x1' ? { number: '0x1', hash: hash('9') }
+          : null;
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+  };
+  try {
+    await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: config, statePath, fetchImpl: rpc }), /anchor block hash differs from trusted bootstrap/);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
