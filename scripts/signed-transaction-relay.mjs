@@ -12,14 +12,17 @@ export async function relaySignedTransaction({ intent, rpcUrl, fetchImpl = fetch
   if (transactionHash.toLowerCase() !== intent.expectedTransactionHash.toLowerCase()) throw new Error('raw transaction hash differs from relay intent');
   let id = 0;
   const rpc = async (method, params) => {
+    const requestId = ++id;
     const response = await fetchImpl(rpcUrl, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new Error(`RPC HTTP ${response.status} for ${method}`);
     const payload = await response.json();
+    if (payload?.jsonrpc !== '2.0' || payload.id !== requestId) throw new Error(`RPC ${method} failed: response version or ID does not match request`);
     if (payload.error) throw new Error(`RPC ${method} failed: ${payload.error.message ?? 'unknown error'}`);
+    if (!Object.hasOwn(payload, 'result')) throw new Error(`RPC ${method} failed: invalid response`);
     return payload.result;
   };
   if (BigInt(await rpc('eth_chainId', [])) !== BigInt(intent.expectedChainId)) throw new Error('relay RPC chain ID mismatch');

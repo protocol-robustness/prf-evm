@@ -135,3 +135,17 @@ test('bootstrap rejects JSON-RPC responses for a different request ID or version
   };
   await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl: wrongVersion }), /response version or ID does not match request/);
 });
+
+test('transaction relay rejects uncorrelated or incomplete JSON-RPC responses', async () => {
+  const intent = { schema: 'prf/signed-transaction-relay-intent.v1', expectedChainId: '84532', rawTransaction: '0x6000', expectedTransactionHash: codeHash };
+  const wrongId = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: id + 1, result: '0x14a34' }) };
+  };
+  await assert.rejects(relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl: wrongId }), /response version or ID does not match request/);
+  const missingResult = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id }) };
+  };
+  await assert.rejects(relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl: missingResult }), /invalid response/);
+});
