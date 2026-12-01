@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { cidRawSha256, verifyArtifactBytes } from './artifact-retrieval-receipt.mjs';
 
 function readVarint(bytes, offset) {
@@ -160,4 +163,19 @@ export function verifyArtifactCar({ carBytes, artifacts }) {
   }
   if (found.size !== expectedByCid.size) throw new Error('CAR is missing one or more manifest root blocks');
   return { verified: true, rootCids: roots, blockCount: found.size, dagScope: 'raw-block roots only; UnixFS and linked codecs are unsupported' };
+}
+
+async function main() {
+  const [manifestPath, carPath] = process.argv.slice(2);
+  if (!manifestPath || !carPath) throw new Error('usage: node scripts/artifact-car.mjs <manifest.json> <archive.car>');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const result = verifyArtifactCar({ carBytes: await readFile(carPath), artifacts: manifest.artifacts });
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
 }

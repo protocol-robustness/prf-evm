@@ -37,8 +37,17 @@ root, then verifies that the bootstrap pins the computed manifest root. The
 loader must resolve from an independently trusted source. The helper does not
 authenticate bootstrap distribution or operator identity.
 
-This manifest profile covers raw blocks only. It does not encode UnixFS links,
-CAR closure, or proof that the listed roots are a complete content graph. A
-successful manifest check proves only that the manifest matches the supplied
-trusted bootstrap. It does not prove replication, retrieval, retention, or
-continuous availability.
+This manifest profile covers raw blocks only. It does not encode UnixFS links
+or prove that the listed roots are a complete linked content graph. The
+separate `scripts/artifact-car.mjs` verifier accepts a CARv1 archive whose roots
+are exactly the manifest CIDs and verifies that every raw root block is present
+once with matching bytes. Run it with:
+
+```sh
+node scripts/artifact-car.mjs manifest.json archive.car
+```
+
+That check rejects missing, duplicate, unlisted, or corrupt raw root blocks. It
+does not traverse UnixFS or other linked codecs. A successful manifest or CAR
+check does not prove replication, retrieval, retention, or continuous
+availability.

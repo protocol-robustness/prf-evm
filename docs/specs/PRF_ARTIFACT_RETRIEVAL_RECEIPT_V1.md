@@ -14,6 +14,17 @@ non-canonical overlong CID varints. Directory CIDs,
 UnixFS files, CAR archives, and recursive DAG-closure proofs are not supported
 by this helper and must not be represented as verified by it.
 
+The separate `scripts/artifact-car.mjs` command verifies a CARv1 archive for
+the manifest's raw root blocks:
+
+```sh
+node scripts/artifact-car.mjs manifest.json archive.car
+```
+
+It requires an exact manifest root set and one valid block for every raw CID.
+It does not traverse UnixFS or linked codecs, so it is not a recursive DAG
+closure verifier.
+
 Run the client from a host that is not the artifact origin. Give it the pinned
 manifest and one descriptor per independently administered IPFS API:
 
