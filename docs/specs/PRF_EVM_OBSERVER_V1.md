@@ -108,16 +108,21 @@ RPC-asserted history to complete history.
 
 ## Limits and remaining PRO-233 work
 
-An RPC endpoint can omit logs while returning a self-consistent block hash. The
-observer does not prove log completeness from receipts, verify the PRF event
-manifest, decode ratification events into canonical state, replay policy and
-membership from trusted predecessors, coordinate checkpoints, or emit
-certified checkpoints. The pinned PRF Clojure checkpoint verifier and PRO-94 head
-observation adapter remain the canonical replay and observation components;
-they are in a separate repository and are not vendored or modified here. A
-fresh second observer must independently reconstruct the same accepted state,
-manifest, and checkpoint roots from public bootstrap before the pilot can claim
-sync qualification. The snapshot comparator checks only raw observer cursor
-and log equality; until semantic replay and complete finalized-range evidence
-are independently implemented and run, observer output remains collection
-evidence only and must not be treated as an accepted head.
+An RPC endpoint can omit logs while returning self-consistent block and receipt
+responses. For each scanned block, the observer cross-checks `eth_getLogs`
+against the logs returned in every transaction receipt and rejects a receipt
+whose transaction or block position does not match the full block response.
+Both views still come from the same RPC provider, so this detects inconsistent
+responses but does not prove receipt inclusion or log completeness against the
+block header. The observer also does not verify the PRF event manifest, decode
+ratification events into canonical state, replay policy and membership from
+trusted predecessors, coordinate checkpoints, or emit certified checkpoints.
+The pinned PRF Clojure checkpoint verifier and PRO-94 head observation adapter
+remain the canonical replay and observation components; they are in a separate
+repository and are not vendored or modified here. A fresh second observer must
+independently reconstruct the same accepted state, manifest, and checkpoint
+roots from public bootstrap before the pilot can claim sync qualification. The
+snapshot comparator checks only raw observer cursor and log equality; until
+semantic replay and cryptographically complete finalized-range evidence are
+independently implemented and run, observer output remains collection evidence
+only and must not be treated as an accepted head.
