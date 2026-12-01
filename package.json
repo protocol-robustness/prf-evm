@@ -25,6 +25,7 @@
     "availability:verify-car": "node scripts/artifact-car.mjs",
     "availability:local-kubo-repro": "node scripts/reproduce-local-kubo-replication.mjs",
     "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs scripts/test-network-observer-replicas.mjs scripts/test-sync-observer-replicas.mjs",
+    "network-execution-proof:test": "node --test scripts/test-ethereum-execution-proof.mjs",
     "network-observer:sync-replicas": "node scripts/sync-observer-replicas.mjs",
     "network-observer:local-anvil-repro": "node scripts/reproduce-local-anvil-observer-replication.mjs",
     "network-checkpoint:test": "node --test scripts/test-network-checkpoint-verify.mjs scripts/test-network-checkpoint-replay.mjs",

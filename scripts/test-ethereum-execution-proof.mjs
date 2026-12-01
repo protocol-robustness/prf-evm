@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { keccak256Hex } from './ethereum-keccak.mjs';
+import { computeEthereumHeaderHash, computeReceiptsTrieRoot, encodeRlp, verifyEthereumBlockHeader } from './ethereum-execution-proof.mjs';
+
+const word = (hex) => `0x${hex.repeat(64 / hex.length)}`;
+
+test('RLP encoding and empty receipts trie match Ethereum canonical roots', () => {
+  assert.equal(keccak256Hex('0x'), '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+  assert.equal(encodeRlp(Buffer.from('dog')).toString('hex'), '83646f67');
+  assert.equal(encodeRlp([Buffer.from('cat'), Buffer.from('dog')]).toString('hex'), 'c88363617483646f67');
+  assert.equal(computeReceiptsTrieRoot([]), '0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421');
+});
+
+test('receipt trie root binds receipt status, logs, and typed receipt envelopes', () => {
+  const receipt = {
+    status: '0x1', type: '0x0', cumulativeGasUsed: '0x5208', logsBloom: `0x${'00'.repeat(256)}`,
+    logs: [{ address: `0x${'11'.repeat(20)}`, topics: [word('22')], data: '0x1234' }],
+  };
+  const legacyRoot = computeReceiptsTrieRoot([receipt]);
+  assert.match(legacyRoot, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(computeReceiptsTrieRoot([{ ...receipt, status: '0x0' }]), legacyRoot);
+  assert.notEqual(computeReceiptsTrieRoot([{ ...receipt, type: '0x2' }]), legacyRoot);
+  assert.notEqual(computeReceiptsTrieRoot([{ ...receipt, logs: [] }]), legacyRoot);
+  assert.throws(() => computeReceiptsTrieRoot([{ ...receipt, logsBloom: '0x00' }]), /must be 256 bytes/);
+});
+
+test('header hash binds the canonical header fields and validates fork-field groups', () => {
+  const header = {
+    parentHash: word('01'), sha3Uncles: word('02'), miner: `0x${'03'.repeat(20)}`,
+    stateRoot: word('04'), transactionsRoot: word('05'), receiptsRoot: word('06'),
+    logsBloom: `0x${'00'.repeat(256)}`, difficulty: '0x0', number: '0x1',
+    gasLimit: '0x1c9c380', gasUsed: '0x0', timestamp: '0x1', extraData: '0x',
+    mixHash: word('07'), nonce: `0x${'00'.repeat(8)}`, baseFeePerGas: '0x7',
+  };
+  header.hash = computeEthereumHeaderHash(header);
+  assert.equal(verifyEthereumBlockHeader(header).blockHash, header.hash);
+  assert.throws(() => verifyEthereumBlockHeader({ ...header, gasUsed: '0x1' }), /does not match/);
+  assert.throws(() => computeEthereumHeaderHash({ ...header, blobGasUsed: '0x1' }), /must appear together/);
+});
