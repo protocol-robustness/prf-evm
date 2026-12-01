@@ -27,6 +27,7 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
   if (!Array.isArray(input.contributions) || input.contributions.length === 0) throw new Error('signed contributions are required');
   const contributionRoots = [];
   const signers = new Set();
+  const signingKeys = new Set();
   const evidenceRoots = [];
   for (const contribution of input.contributions) {
     requireRoot(contribution.contributionRoot, 'contributionRoot');
@@ -37,7 +38,9 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
     if (!['approve', 'dissent', 'challenge', 'reproduction'].includes(contribution.kind)) throw new Error('unsupported research contribution kind');
     const signer = contribution.researcherId;
     if (signers.has(signer)) throw new Error('duplicate signer contribution');
+    if (signingKeys.has(contribution.signingKeyId)) throw new Error('duplicate signing key contribution');
     signers.add(signer);
+    signingKeys.add(contribution.signingKeyId);
     contributionRoots.push(contribution.contributionRoot);
     if (contribution.evidenceRoot) evidenceRoots.push(requireRoot(contribution.evidenceRoot, 'contribution.evidenceRoot'));
     if (['challenge', 'reproduction'].includes(contribution.kind) && !contribution.evidenceRoot) throw new Error(`${contribution.kind} contributions require evidence`);

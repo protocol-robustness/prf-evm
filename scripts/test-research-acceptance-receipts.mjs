@@ -49,6 +49,9 @@ test('duplicate signer and wrong target fail closed', async () => {
   const duplicate = input();
   duplicate.contributions[1].researcherId = duplicate.contributions[0].researcherId;
   await assert.rejects(composeResearchAcceptanceReceipt(duplicate, { verifyRatification, verifyReceipt }), /duplicate signer/);
+  const duplicateKey = input();
+  duplicateKey.contributions[1].signingKeyId = duplicateKey.contributions[0].signingKeyId;
+  await assert.rejects(composeResearchAcceptanceReceipt(duplicateKey, { verifyRatification, verifyReceipt }), /duplicate signing key/);
   const wrongTarget = input();
   wrongTarget.contributions[0].targetRoot = root(99);
   await assert.rejects(composeResearchAcceptanceReceipt(wrongTarget, { verifyRatification, verifyReceipt }), /target or policy/);
