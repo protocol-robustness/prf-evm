@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cidRawSha256 } from './artifact-retrieval-receipt.mjs';
+import { cidSha256 } from './artifact-retrieval-receipt.mjs';
 
 const ROOT = /^sha256:[0-9a-f]{64}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
@@ -31,7 +31,7 @@ function canonicalArtifact(artifact, index) {
   if (!Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 0) throw new Error(`artifacts[${index}].byteLength must be a non-negative safe integer`);
   if (typeof artifact.byteDigest !== 'string' || !DIGEST.test(artifact.byteDigest)) throw new Error(`artifacts[${index}].byteDigest must be a lowercase SHA-256 digest`);
   if (artifactRoot !== `sha256:${artifact.byteDigest}`) throw new Error(`artifacts[${index}] root and byteDigest differ`);
-  if (typeof artifact.cid !== 'string' || cidRawSha256(artifact.cid) !== artifact.byteDigest) throw new Error(`artifacts[${index}] CID does not map to its byteDigest`);
+  if (typeof artifact.cid !== 'string' || cidSha256(artifact.cid) !== artifact.byteDigest) throw new Error(`artifacts[${index}] CID does not map to its byteDigest`);
   return {
     artifactRoot,
     cid: artifact.cid,

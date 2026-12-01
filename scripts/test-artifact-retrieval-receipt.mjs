@@ -30,9 +30,9 @@ const varint = (n) => {
   return bytes;
 };
 
-function artifactFor(bytes) {
+function artifactFor(bytes, codec = 0x55) {
   const digest = createHash('sha256').update(bytes).digest();
-  const cid = base32(Buffer.from([...varint(1), ...varint(0x55), ...varint(0x12), ...varint(32), ...digest]));
+  const cid = base32(Buffer.from([...varint(1), ...varint(codec), ...varint(0x12), ...varint(32), ...digest]));
   return { artifactRoot: digest.toString('hex'), cid, byteLength: bytes.length, byteDigest: digest.toString('hex') };
 }
 
@@ -100,4 +100,17 @@ test('retrieval receipt records an observation and fails closed on missing respo
   assert.equal(receipt.artifactRoot, `sha256:${artifact.artifactRoot}`);
   assert.equal(receipt.verificationResult, 'rejected');
   assert.match(receipt.limitation, /does not establish continuous or permanent availability/);
+});
+
+test('verifies dag-pb root block bytes without flattening UnixFS content', () => {
+  const bytes = Buffer.from([0x0a, 0x02, 0x08, 0x02]);
+  const artifact = artifactFor(bytes, 0x70);
+  const check = verifyArtifactBytes({
+    expectedArtifactRoot: `sha256:${artifact.byteDigest}`,
+    expectedCid: artifact.cid,
+    expectedByteLength: bytes.length,
+    expectedByteDigest: artifact.byteDigest,
+    bytes,
+  });
+  assert.equal(check.verified, true);
 });

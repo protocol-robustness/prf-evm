@@ -42,18 +42,26 @@ function readVarint(bytes, offset) {
   throw new Error('truncated or oversized CID varint');
 }
 
-export function cidRawSha256(cid) {
+function parseSha256Cid(cid) {
   const bytes = decodeBase32Cid(cid);
   const version = readVarint(bytes, 0);
   const codec = readVarint(bytes, version.offset);
   const hashCode = readVarint(bytes, codec.offset);
   const digestLength = readVarint(bytes, hashCode.offset);
-  if (version.value !== 1 || codec.value !== 0x55 || hashCode.value !== 0x12 || digestLength.value !== 32) {
-    throw new Error('CID must be CIDv1 raw codec with a sha2-256 multihash');
+  if (version.value !== 1 || ![0x55, 0x70].includes(codec.value) || hashCode.value !== 0x12 || digestLength.value !== 32) {
+    throw new Error('CID must be CIDv1 raw or dag-pb codec with a sha2-256 multihash');
   }
   const digest = bytes.subarray(digestLength.offset);
   if (digest.length !== 32) throw new Error('CID has an invalid sha2-256 digest length');
-  return digest.toString('hex');
+  return { codec: codec.value, digest: digest.toString('hex') };
+}
+
+export function cidSha256(cid) { return parseSha256Cid(cid).digest; }
+
+export function cidRawSha256(cid) {
+  const parsed = parseSha256Cid(cid);
+  if (parsed.codec !== 0x55) throw new Error('CID must use the raw codec');
+  return parsed.digest;
 }
 
 export function verifyArtifactBytes({ expectedArtifactRoot, expectedCid, expectedByteLength, expectedByteDigest, bytes }) {
@@ -67,7 +75,7 @@ export function verifyArtifactBytes({ expectedArtifactRoot, expectedCid, expecte
   if (actualDigest !== expectedByteDigest) failures.push('byte digest does not match retrieved bytes');
   if (body.length !== expectedByteLength) failures.push('byte length does not match retrieved bytes');
   try {
-    if (cidRawSha256(expectedCid) !== actualDigest) failures.push('CID multihash does not map to retrieved bytes');
+    if (cidSha256(expectedCid) !== actualDigest) failures.push('CID multihash does not map to retrieved bytes');
   } catch (error) {
     failures.push(`CID is unsupported or invalid: ${error.message}`);
   }
@@ -120,7 +128,7 @@ async function main() {
       let responseStatus = 0;
       let bytes = null;
       try {
-        const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/v0/cat?arg=${encodeURIComponent(artifact.cid)}`, { method: 'POST' });
+        const response = await fetch(`${baseUrl.replace(/\/$/, '')}/api/v0/block/get?arg=${encodeURIComponent(artifact.cid)}`, { method: 'POST' });
         responseStatus = response.status;
         if (response.ok) bytes = Buffer.from(await response.arrayBuffer());
       } catch {

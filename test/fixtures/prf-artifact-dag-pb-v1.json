@@ -1,0 +1,12 @@
+{
+  "schema": "prf/artifact-manifest.v1",
+  "manifestRoot": "sha256:04907c0326e0119e77173eab463f75450e67cb7bc0ec578d82b294820a389937",
+  "artifacts": [
+    {
+      "artifactRoot": "sha256:b5cf76b48a6678b9dbd55d764bc0245d5fe8103bb77e26686ed2ebf7414a2e16",
+      "cid": "bafybeifvz53ljctgpc45xvk5ozf4ajc5l7ubao5xpytgq3ws5p3ucsrocy",
+      "byteLength": 53,
+      "byteDigest": "b5cf76b48a6678b9dbd55d764bc0245d5fe8103bb77e26686ed2ebf7414a2e16"
+    }
+  ]
+}

@@ -43,11 +43,11 @@ const varint = (number) => {
   return bytes;
 };
 
-function artifact(bytes) {
+function artifact(bytes, codec = 0x55) {
   const digest = createHash('sha256').update(bytes).digest();
   return {
     artifactRoot: `sha256:${digest.toString('hex')}`,
-    cid: base32(Buffer.from([...varint(1), ...varint(0x55), ...varint(0x12), ...varint(32), ...digest])),
+    cid: base32(Buffer.from([...varint(1), ...varint(codec), ...varint(0x12), ...varint(32), ...digest])),
     byteLength: bytes.length,
     byteDigest: digest.toString('hex'),
   };
@@ -92,4 +92,11 @@ test('manifest loader requires an exact trusted bootstrap root', async () => {
   assert.equal(await verifier(manifest, root('untrusted')), false);
   const unpinnedVerifier = bindArtifactManifestVerifier(async () => ({ ...bootstrap, artifactManifestRoot: root('wrong') }));
   assert.equal(await unpinnedVerifier(manifest, bootstrapRoot), false);
+});
+
+test('manifest accepts a dag-pb root whose CID commits to the exact block bytes', () => {
+  const rootBlock = Buffer.from([0x0a, 0x02, 0x08, 0x02]);
+  const manifest = createArtifactManifest([artifact(rootBlock, 0x70)]);
+  const bootstrap = { schema: 'prf/network-bootstrap.v1', artifactManifestRoot: manifest.manifestRoot };
+  assert.equal(verifyArtifactManifest(manifest, bootstrap).artifactRoots.length, 1);
 });
