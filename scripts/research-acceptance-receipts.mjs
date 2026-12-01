@@ -12,6 +12,10 @@ function requireRoot(value, name) {
   return value;
 }
 
+function verifierAccepted(result) {
+  return result === true || (result !== null && typeof result === 'object' && result.valid === true);
+}
+
 function uniqueRoots(values, name, { allowEmpty = false } = {}) {
   if (!Array.isArray(values) || (!allowEmpty && values.length === 0)) throw new Error(`${name} must be ${allowEmpty ? 'an array' : 'a non-empty array'}`);
   for (const value of values) requireRoot(value, name);
@@ -141,13 +145,13 @@ export async function buildApplicabilityAssessment(input, { verifyAssessmentPoli
       if (observationRoots.has(observationRoot)) throw new Error('duplicate head-observation receipt');
       observationRoots.add(observationRoot);
       if (!observation.sourceIdentity || !observation.independenceGroup || observation.checkpointRoot !== asOfCheckpointRoot) throw new Error('head observations must identify independent sources reporting the assessed checkpoint');
-      if (!(await verifyHeadObservation(observationRoot, observation))) throw new Error('head observation verifier rejected a receipt');
+      if (!verifierAccepted(await verifyHeadObservation(observationRoot, observation))) throw new Error('head observation verifier rejected a receipt');
       sources.add(observation.sourceIdentity);
       independenceGroups.add(observation.independenceGroup);
     }
     if (sources.size < 2 || independenceGroups.size < 2) throw new Error('current-observed requires two distinct configured independence groups');
   }
-  if (!(await verifyAssessmentPolicy(input))) throw new Error('assessment policy verifier rejected the applicability outcome');
+  if (!verifierAccepted(await verifyAssessmentPolicy(input))) throw new Error('assessment policy verifier rejected the applicability outcome');
 
   return {
     schema: 'prf/applicability-assessment.v1', subjectRoot, historicalReceiptRoots,
