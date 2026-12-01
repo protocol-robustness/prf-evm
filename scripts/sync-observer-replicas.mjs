@@ -55,7 +55,12 @@ export async function syncObserverReplicas({ bootstrapPath, stateDirectory, spaw
     if (result.error) throw new Error(`${source.identity}: observer process failed to start: ${result.error.message}`);
     if (result.status !== 0) throw new Error(`${source.identity}: observer process failed (exit ${result.status})\n${result.stderr}\n${result.stdout}`);
     const state = JSON.parse(await readFile(statePath, 'utf8'));
-    replicas.push({ identity: source.identity, independenceGroup: source.independenceGroup, state });
+    replicas.push({
+      identity: source.identity,
+      keyFingerprint: source.keyFingerprint,
+      independenceGroup: source.independenceGroup,
+      state,
+    });
   }
   return compareObserverReplicas({ bootstrap, replicas });
 }

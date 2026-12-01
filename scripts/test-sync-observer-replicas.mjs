@@ -55,6 +55,7 @@ test('runner creates separate observer process invocations and compares bootstra
     const result = await syncObserverReplicas({ bootstrapPath, stateDirectory, spawn });
     assert.equal(result.eventCount, 0);
     assert.equal(result.replicas.length, 2);
+    assert.deepEqual(result.replicas.map(({ keyFingerprint }) => keyFingerprint), sources().map((source) => source.keyFingerprint));
     assert.deepEqual(invocations.map(({ options }) => options.env.PRF_EVM_RPC_URL), sources().map((source) => source.url));
     assert.notEqual(invocations[0].args[2], invocations[1].args[2]);
     assert.equal(JSON.parse(await readFile(invocations[1].args[2], 'utf8')).sourceIdentity, 'source-two');

@@ -18,9 +18,10 @@ const bootstrap = {
   contracts: [{ role: 'operations', address, runtimeCodeHash }],
 };
 
-function replica(identity, independenceGroup, { cursorNumber = 0, cursorHash = hash('1'), logs = [] } = {}) {
+function replica(identity, independenceGroup, { cursorNumber = 0, cursorHash = hash('1'), logs = [], keyFingerprint = null } = {}) {
   return {
     identity,
+    keyFingerprint,
     independenceGroup,
     state: {
       schema: 'prf/network-observer-state.v1',
@@ -50,6 +51,11 @@ test('matching distinct replicas produce a deterministic shared cursor and histo
   assert.equal(first.cursor.hash, hash('2'));
   assert.equal(first.eventCount, 1);
   assert.ok(first.limitations.some((item) => item.includes('unsigned comparison result')));
+  const pinnedFingerprints = compareObserverReplicas({ bootstrap, replicas: [
+    replica('source-a', 'operator-a', { keyFingerprint: 'key-a' }),
+    replica('source-b', 'operator-b', { keyFingerprint: 'key-b' }),
+  ] });
+  assert.deepEqual(pinnedFingerprints.replicas.map(({ keyFingerprint }) => keyFingerprint), ['key-a', 'key-b']);
 });
 
 test('replica comparison rejects a shared operator group, different cursor, or foreign bootstrap', () => {
@@ -74,4 +80,8 @@ test('replica comparison rejects a shared operator group, different cursor, or f
   assert.throws(() => compareObserverReplicas({
     bootstrap, replicas: [replica('source-a', 'operator-a'), foreign],
   }), /not bound to the trusted bootstrap/);
+  assert.throws(() => compareObserverReplicas({ bootstrap, replicas: [
+    replica('source-a', 'operator-a', { keyFingerprint: 'shared-key' }),
+    replica('source-b', 'operator-b', { keyFingerprint: 'shared-key' }),
+  ] }), /distinct source key fingerprints/);
 });

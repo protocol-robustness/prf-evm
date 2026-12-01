@@ -17,12 +17,19 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
   if (!Array.isArray(replicas) || replicas.length < 2) throw new Error('at least two observer replicas are required');
   const fingerprint = bootstrapFingerprint(bootstrap);
   const identities = new Set();
+  const keyFingerprints = new Set();
   const groups = new Set();
   const contracts = new Map(bootstrap.contracts.map(({ address, role }) => [address.toLowerCase(), role]));
   const normalized = replicas.map((replica, index) => {
     if (!replica || typeof replica !== 'object' || !replica.state || typeof replica.state !== 'object') throw new Error('replica[' + index + '] state is required');
     if (typeof replica.identity !== 'string' || !replica.identity || typeof replica.independenceGroup !== 'string' || !replica.independenceGroup) throw new Error('replica[' + index + '] needs a source identity and independence group');
     if (identities.has(replica.identity) || groups.has(replica.independenceGroup)) throw new Error('observer replicas must have distinct source identities and independence groups');
+    const keyFingerprint = replica.keyFingerprint ?? null;
+    if (keyFingerprint !== null) {
+      if (typeof keyFingerprint !== 'string' || !keyFingerprint.trim()) throw new Error('replica[' + index + '] key fingerprint must be a nonempty string');
+      if (keyFingerprints.has(keyFingerprint)) throw new Error('observer replicas must have distinct source key fingerprints');
+      keyFingerprints.add(keyFingerprint);
+    }
     identities.add(replica.identity);
     groups.add(replica.independenceGroup);
 
@@ -40,6 +47,7 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
     if (canonicalJson(logs) !== canonicalJson(state.logs)) throw new Error('replica[' + index + '] logs are not canonical, unique, and ordered');
     return {
       identity: replica.identity,
+      keyFingerprint,
       independenceGroup: replica.independenceGroup,
       cursor: { number: state.cursor.number, hash: state.cursor.hash },
       logs,
@@ -68,7 +76,7 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
     cursor: shared.cursor,
     eventCount: shared.logs.length,
     stateRoot,
-    replicas: normalized.map(({ identity, independenceGroup }) => ({ identity, independenceGroup })),
+    replicas: normalized.map(({ identity, keyFingerprint, independenceGroup }) => ({ identity, keyFingerprint, independenceGroup })),
     limitations: [
       'Source identities and independence groups are caller declarations and need out-of-band authentication.',
       'Matching RPC snapshots do not prove complete event delivery or validate event semantics.',
