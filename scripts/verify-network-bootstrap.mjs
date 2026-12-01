@@ -44,7 +44,14 @@ export function validateBootstrapCandidate(candidate) {
   if (!HASH.test(candidate.network.genesisBlockHash ?? '')) throw new Error('network genesis block hash is required');
   if (!Number.isSafeInteger(candidate.network.startBlock) || candidate.network.startBlock < 1) throw new Error('network startBlock must be a positive safe integer');
   if (!Number.isSafeInteger(candidate.network.chunkSize) || candidate.network.chunkSize < 1 || candidate.network.chunkSize > 10_000) throw new Error('network chunkSize must be from 1 through 10000');
-  if (!['finalized', 'safe'].includes(candidate.network.finality?.tag) && !(Number.isSafeInteger(candidate.network.finality?.depth) && candidate.network.finality.depth > 0)) throw new Error('network finality tag or positive depth is required');
+  const finality = candidate.network.finality;
+  const hasFinalityTag = finality && Object.hasOwn(finality, 'tag');
+  const hasFinalityDepth = finality && Object.hasOwn(finality, 'depth');
+  if (Boolean(hasFinalityTag) === Boolean(hasFinalityDepth) || Object.keys(finality ?? {}).length !== 1) {
+    throw new Error('network finality must specify exactly one tag or depth');
+  }
+  if (hasFinalityTag && !['finalized', 'safe'].includes(finality.tag)) throw new Error('network finality tag must be finalized or safe');
+  if (hasFinalityDepth && !(Number.isSafeInteger(finality.depth) && finality.depth > 0)) throw new Error('network finality depth must be a positive safe integer');
   requireRoot(candidate.prfGenesisRoot, 'prfGenesisRoot');
   requireRoot(candidate.initialPolicyRoot, 'initialPolicyRoot');
   requireRoot(candidate.initialMembershipRoot, 'initialMembershipRoot');
@@ -80,13 +87,22 @@ export function validateBootstrapCandidate(candidate) {
   for (const [label, endpoints] of [['storage', candidate.storage.nodes], ['head source', candidate.headSources]]) {
     const identities = new Set();
     const groups = new Set();
+    const origins = new Set();
     for (const endpoint of endpoints) {
       let url;
-      try { url = new URL(endpoint.url); } catch { throw new Error(`${label} URL is invalid`); }
-      if (url.protocol !== 'https:' || !endpoint.identity || !endpoint.keyFingerprint || !endpoint.independenceGroup) throw new Error(`${label} needs HTTPS, identity, key fingerprint, and independence group`);
-      if (identities.has(endpoint.identity) || groups.has(endpoint.independenceGroup)) throw new Error(`${label} entries must use distinct identities and independence groups`);
+      try {
+        if (typeof endpoint.url !== 'string') throw new Error('not a string');
+        url = new URL(endpoint.url);
+      } catch { throw new Error(`${label} URL is invalid`); }
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !endpoint.identity || !endpoint.keyFingerprint || !endpoint.independenceGroup) {
+        throw new Error(`${label} needs a credential-free HTTPS URL, identity, key fingerprint, and independence group`);
+      }
+      if (identities.has(endpoint.identity) || groups.has(endpoint.independenceGroup) || origins.has(url.origin)) {
+        throw new Error(`${label} entries must use distinct origins, identities, and independence groups`);
+      }
       identities.add(endpoint.identity);
       groups.add(endpoint.independenceGroup);
+      origins.add(url.origin);
     }
   }
   if (!candidate.sourcePins || !/^[0-9a-f]{40}$/.test(candidate.sourcePins.evmCommit ?? '') || !/^[0-9a-f]{40}$/.test(candidate.sourcePins.prfCommit ?? '')) throw new Error('exact EVM and PRF source commits must be pinned');

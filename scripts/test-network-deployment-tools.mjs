@@ -38,8 +38,18 @@ function candidate() {
 
 test('bootstrap candidate requires Base Sepolia, pinned deployment, retention, and independent groups', () => {
   assert.equal(validateBootstrapCandidate(candidate()).network.chainId, '84532');
+  const depthFinality = candidate(); depthFinality.network.finality = { depth: 64 };
+  assert.deepEqual(validateBootstrapCandidate(depthFinality).network.finality, { depth: 64 });
+  const ambiguousFinality = candidate(); ambiguousFinality.network.finality = { tag: 'latest', depth: 64 };
+  assert.throws(() => validateBootstrapCandidate(ambiguousFinality), /exactly one tag or depth/);
+  const unsupportedTag = candidate(); unsupportedTag.network.finality = { tag: 'latest' };
+  assert.throws(() => validateBootstrapCandidate(unsupportedTag), /tag must be finalized or safe/);
   const grouped = candidate(); grouped.storage.nodes[1].independenceGroup = grouped.storage.nodes[0].independenceGroup;
-  assert.throws(() => validateBootstrapCandidate(grouped), /distinct identities and independence groups/);
+  assert.throws(() => validateBootstrapCandidate(grouped), /distinct origins, identities, and independence groups/);
+  const duplicateOrigin = candidate(); duplicateOrigin.storage.nodes[1].url = 'https://storage-a.example/alternate-api';
+  assert.throws(() => validateBootstrapCandidate(duplicateOrigin), /distinct origins/);
+  const credentialedUrl = candidate(); credentialedUrl.headSources[0].url = 'https://token:secret@head-a.example';
+  assert.throws(() => validateBootstrapCandidate(credentialedUrl), /credential-free HTTPS/);
   const short = candidate(); short.storage.retentionDays = 30;
   assert.throws(() => validateBootstrapCandidate(short), /at least 90 days/);
   const unresolved = candidate(); unresolved.contracts[1].dependencies.push('missing-contract');
