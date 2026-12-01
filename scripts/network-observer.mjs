@@ -233,8 +233,10 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   if (!finalized) throw new Error('configured finality head unavailable');
   const target = quantity(finalized.number, 'finalized block number');
   if (target < BigInt(state.cursor.number)) throw new Error('finality head moved behind persisted cursor');
+  const rangeStart = BigInt(state.cursor.number) + 1n;
+  const hasNewBlocks = rangeStart <= target;
   const added = [];
-  let from = BigInt(state.cursor.number) + 1n;
+  let from = rangeStart;
   let expectedParentHash = state.cursor.hash;
   const canonicalBlockHashes = new Map();
   while (from <= target) {
@@ -268,11 +270,11 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
     cursor: { number: Number(target), hash: normalizeHash(finalized.hash, 'finalized block hash') },
     logs: [...state.logs, ...added],
     lastSync: {
-      fromBlock: Number(BigInt(state.cursor.number) + 1n),
-      toBlock: Number(target),
+      fromBlock: hasNewBlocks ? Number(rangeStart) : null,
+      toBlock: hasNewBlocks ? Number(target) : null,
       observedAt: new Date().toISOString(),
       queriedContractRoles: bootstrap.contracts.map(({ role }) => role),
-      blockHeaderCoverage: 'complete-parent-linked-range; rpc-asserted',
+      blockHeaderCoverage: hasNewBlocks ? 'complete-parent-linked-range; rpc-asserted' : 'no-new-blocks; cursor-revalidated',
       completeness: 'rpc-asserted; independent witness reconstruction required',
     },
   };

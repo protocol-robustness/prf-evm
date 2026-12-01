@@ -119,11 +119,15 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.deepEqual({ added: first.addedLogs, total: first.totalLogs, cursor: first.cursor.number }, { added: 1, total: 1, cursor: 2 });
     const persisted = JSON.parse(await readFile(statePath, 'utf8'));
     assert.equal(persisted.logs.length, 1);
+    assert.deepEqual([persisted.lastSync.fromBlock, persisted.lastSync.toBlock], [1, 2]);
     assert.equal(persisted.lastSync.blockHeaderCoverage, 'complete-parent-linked-range; rpc-asserted');
     assert.match(persisted.lastSync.completeness, /independent witness reconstruction required/);
     const second = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });
     assert.equal(second.addedLogs, 0);
     assert.equal(second.totalLogs, 1);
+    const noOpSync = JSON.parse(await readFile(statePath, 'utf8'));
+    assert.deepEqual([noOpSync.lastSync.fromBlock, noOpSync.lastSync.toBlock], [null, null]);
+    assert.equal(noOpSync.lastSync.blockHeaderCoverage, 'no-new-blocks; cursor-revalidated');
     assert.equal(logCalls, 1);
     await assert.rejects(syncObserver({
       rpcUrl: 'http://rpc.test', bootstrap: { ...bootstrap(), finality: { mode: 'depth', depth: 1 } }, statePath, fetchImpl: rpc,
