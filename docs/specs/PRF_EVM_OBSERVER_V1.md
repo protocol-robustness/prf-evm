@@ -109,9 +109,9 @@ chain genesis, finalized cursor, and canonical ordered log set. It requires
 distinct caller-supplied identities and independence groups, carries optional
 source key fingerprints, rejects duplicate fingerprints, and binds all supplied
 identity, fingerprint, and group declarations into its deterministic comparison
-root. This is a comparison helper for separate observer processes; it does not
-authenticate those declarations or upgrade RPC-asserted history to complete
-history.
+root (`prf/network-observer-replica-comparison.v2`). This is a comparison
+helper for separate observer processes; it does not authenticate those
+declarations or upgrade RPC-asserted history to complete history.
 
 ## Limits and remaining PRO-233 work
 
