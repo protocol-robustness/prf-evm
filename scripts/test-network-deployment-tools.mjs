@@ -169,6 +169,29 @@ test('relay is network-pinned and idempotently returns known transactions', asyn
   await assert.rejects(relaySignedTransaction({ intent: { ...intent, expectedChainId: '1' }, rpcUrl: 'http://rpc.test', fetchImpl }), /chain ID mismatch/);
 });
 
+test('relay retry after an accepted send with a lost response does not resubmit effects', async () => {
+  const transactionHash = codeHash;
+  const intent = { schema: 'prf/signed-transaction-relay-intent.v1', expectedChainId: '84532', rawTransaction: '0x6000', expectedTransactionHash: transactionHash };
+  let accepted = false;
+  let sends = 0;
+  const fetchImpl = async (_url, request) => {
+    const { method, id } = JSON.parse(request.body);
+    if (method === 'eth_sendRawTransaction') {
+      accepted = true;
+      sends += 1;
+      throw new Error('simulated response loss after node acceptance');
+    }
+    const result = method === 'eth_chainId' ? '0x14a34'
+      : method === 'eth_getTransactionReceipt' ? null
+        : method === 'eth_getTransactionByHash' ? accepted ? { hash: transactionHash } : null
+          : null;
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+  };
+  await assert.rejects(relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), /response loss/);
+  assert.deepEqual(await relaySignedTransaction({ intent, rpcUrl: 'http://rpc.test', fetchImpl }), { status: 'already-known', transactionHash });
+  assert.equal(sends, 1);
+});
+
 test('bootstrap rejects JSON-RPC responses for a different request ID or version', async () => {
   const wrongId = async (_url, request) => {
     const { id } = JSON.parse(request.body);
