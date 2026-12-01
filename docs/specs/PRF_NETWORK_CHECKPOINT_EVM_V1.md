@@ -52,3 +52,19 @@ The `frontierManifestRoot` field in `CheckpointCertified` is an event-only
 SHA-256 checksum of the canonical typed encoding of the sorted `frontierRoots`
 vector. It is not a separate PRF artifact root or a substitute for the vector
 stored in `checkpoint(checkpointRoot)`.
+
+## Independent body verification
+
+`scripts/network-checkpoint-verify.mjs` exports `computeCheckpointRoot` and
+`verifyCheckpointRoot` for an off-chain verifier to reconstruct the full
+`network-checkpoint.v1` root from the `Checkpoint` body returned by
+`checkpoint(checkpointRoot)`. Its encoding is checked against the shared
+Clojure/Solidity vector in
+`test/fixtures/prf-network-checkpoint-v1-vector.json`; it also rejects
+non-canonical frontier order, invalid sequence/predecessor shape, malformed
+roots, and a body that does not match the expected root. Run its focused checks
+with `pnpm network-checkpoint:test`.
+
+This verifies only the body-to-root binding. It does not authenticate the RPC,
+reconstruct the finalized EVM event range, check certificate signatures or
+historical signer eligibility, or prove the event manifest and DAG state.
