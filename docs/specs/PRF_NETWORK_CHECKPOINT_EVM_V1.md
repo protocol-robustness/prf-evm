@@ -73,6 +73,14 @@ root, and requires an uninterrupted predecessor/sequence chain. Fork selection
 and conflict resolution must be handled explicitly; this replay rejects a
 branch that does not extend its current head.
 
+The same module is a CLI for a separate witness process. Its JSON input uses
+schema `prf/network-checkpoint-replay-input.v1`, with
+`trustedStart.checkpointRoot`, `trustedStart.sequence`, and an ordered
+`certificates` array. Each certificate contains the emitted event fields and
+the matching stored checkpoint object. Run it with
+`node scripts/network-checkpoint-replay.mjs replay-input.json`. The result
+includes explicit limits and is not a signed completeness receipt.
+
 These tools verify body-to-root and event/body/chain consistency only. They do
 not authenticate the RPC, reconstruct the complete finalized EVM event range,
 check certificate signatures or historical signer eligibility, or prove the
