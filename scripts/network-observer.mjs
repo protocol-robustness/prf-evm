@@ -140,6 +140,12 @@ export function normalizeLogs(logs, contractsByAddress, fromBlock, toBlock) {
   });
 }
 
+function eventProjection(logs) {
+  return logs.map(({ address, topics, data, blockNumber, transactionIndex, logIndex, transactionHash, blockHash, contractRole }) => ({
+    address, topics, data, blockNumber, transactionIndex, logIndex, transactionHash, blockHash, contractRole,
+  }));
+}
+
 async function createRpc(rpcUrl, fetchImpl) {
   let id = 0;
   return async (method, params) => {
@@ -241,13 +247,22 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
   const canonicalBlockHashes = new Map();
   while (from <= target) {
     const to = from + BigInt(bootstrap.chunkSize) - 1n < target ? from + BigInt(bootstrap.chunkSize) - 1n : target;
+    const blocks = new Map();
     for (let blockNumber = from; blockNumber <= to; blockNumber += 1n) {
-      const block = await rpc('eth_getBlockByNumber', [hex(blockNumber), false]);
+      const block = await rpc('eth_getBlockByNumber', [hex(blockNumber), true]);
       if (!block || quantity(block.number, 'canonical block number') !== blockNumber) throw new Error('canonical block range is missing or misnumbered');
       const blockHash = normalizeHash(block.hash, 'canonical block hash');
       const parentHash = normalizeHash(block.parentHash, 'canonical block parent hash');
       if (parentHash !== expectedParentHash) throw new Error('canonical block range has a missing or inconsistent parent link');
+      if (!Array.isArray(block.transactions)) throw new Error('canonical block is missing its full transaction list');
+      const transactions = block.transactions.map((transaction, index) => {
+        if (!transaction || typeof transaction !== 'object' || typeof transaction.hash !== 'string') {
+          throw new Error('canonical block did not return full transaction objects');
+        }
+        return { hash: normalizeHash(transaction.hash, 'transaction hash'), index };
+      });
       canonicalBlockHashes.set(blockNumber, blockHash);
+      blocks.set(blockNumber, { hash: blockHash, transactions });
       expectedParentHash = blockHash;
     }
     const rangeLogs = [];
@@ -255,6 +270,25 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
       rangeLogs.push(...await rpc('eth_getLogs', [{ address: contract.address, fromBlock: hex(from), toBlock: hex(to) }]));
     }
     const normalized = normalizeLogs(rangeLogs, contractsByAddress, from, to);
+    const receiptLogs = [];
+    for (const [blockNumber, block] of blocks) {
+      for (const transaction of block.transactions) {
+        const receipt = await rpc('eth_getTransactionReceipt', [transaction.hash]);
+        if (!receipt) throw new Error(`transaction receipt missing for ${transaction.hash}`);
+        if (
+          normalizeHash(receipt.transactionHash, 'receipt transaction hash') !== transaction.hash
+            || normalizeHash(receipt.blockHash, 'receipt block hash') !== block.hash
+            || quantity(receipt.blockNumber, 'receipt block number') !== blockNumber
+            || quantity(receipt.transactionIndex, 'receipt transaction index') !== BigInt(transaction.index)
+        ) throw new Error(`transaction receipt is not bound to its canonical block position: ${transaction.hash}`);
+        if (!Array.isArray(receipt.logs)) throw new Error(`transaction receipt logs are missing for ${transaction.hash}`);
+        receiptLogs.push(...receipt.logs.filter((log) => contractsByAddress.has(log.address?.toLowerCase())));
+      }
+    }
+    const normalizedReceiptLogs = normalizeLogs(receiptLogs, contractsByAddress, from, to);
+    if (canonicalJson(eventProjection(normalized)) !== canonicalJson(eventProjection(normalizedReceiptLogs))) {
+      throw new Error('eth_getLogs result differs from logs reconstructed from canonical transaction receipts');
+    }
     for (const log of normalized) {
       const blockNumber = quantity(log.blockNumber, 'log.blockNumber');
       if (canonicalBlockHashes.get(blockNumber) !== log.blockHash) throw new Error('log does not match the canonical block hash');
@@ -275,7 +309,7 @@ export async function syncObserver({ rpcUrl, bootstrap, statePath, fetchImpl = f
       observedAt: new Date().toISOString(),
       queriedContractRoles: bootstrap.contracts.map(({ role }) => role),
       blockHeaderCoverage: hasNewBlocks ? 'complete-parent-linked-range; rpc-asserted' : 'no-new-blocks; cursor-revalidated',
-      completeness: 'rpc-asserted; independent witness reconstruction required',
+      completeness: 'eth_getLogs cross-checked against full-block transaction receipts; rpc-asserted; independent witness reconstruction required',
     },
   };
   await atomicWrite(statePath, nextState);

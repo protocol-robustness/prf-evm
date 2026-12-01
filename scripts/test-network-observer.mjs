@@ -107,9 +107,12 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     if (method === 'eth_chainId') result = '0x14a34'; // 84532
     else if (method === 'eth_getCode') result = '0x6000';
     else if (method === 'eth_getLogs') { logCalls += 1; result = [log(0, hashAtTwo), log(0, hashAtTwo)]; }
+    else if (method === 'eth_getTransactionReceipt' && params[0] === hash('b')) {
+      result = { transactionHash: hash('b'), blockHash: hashAtTwo, blockNumber: '0x2', transactionIndex: '0x0', logs: [log(0, hashAtTwo)] };
+    }
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2'), parentHash: hash('1') };
-    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo, parentHash: hash('2') };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = { number: '0x1', hash: hash('2'), parentHash: hash('1'), transactions: [] };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo, parentHash: hash('2'), transactions: [{ hash: hash('b') }] };
     else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x2', hash: hashAtTwo };
     else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
@@ -142,6 +145,37 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     assert.equal(rebuilt.addedLogs, 1);
     assert.equal(JSON.parse(await readFile(rebuilt.reorgArchivePath, 'utf8')).cursor.hash, hash('c'));
     assert.equal(JSON.parse(await readFile(statePath, 'utf8')).cursor.hash, hash('d'));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('sync rejects eth_getLogs that omits a log present in canonical transaction receipts', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'prf-observer-omitted-log-'));
+  const statePath = join(folder, 'observer-state.json');
+  const blockHash = hash('2');
+  const rpc = async (_url, request) => {
+    const { method, params, id } = JSON.parse(request.body);
+    let result;
+    if (method === 'eth_chainId') result = '0x14a34';
+    else if (method === 'eth_getCode') result = '0x6000';
+    else if (method === 'eth_getLogs') result = [];
+    else if (method === 'eth_getTransactionReceipt') result = {
+      transactionHash: hash('b'), blockHash, blockNumber: '0x1', transactionIndex: '0x0', logs: [{ ...log(0, blockHash), blockNumber: '0x1' }],
+    };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x0') result = { number: '0x0', hash: hash('1') };
+    else if (method === 'eth_getBlockByNumber' && params[0] === '0x1') result = {
+      number: '0x1', hash: blockHash, parentHash: hash('1'), transactions: [{ hash: hash('b') }],
+    };
+    else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x1', hash: blockHash };
+    else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
+  };
+  try {
+    await assert.rejects(
+      syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc }),
+      /eth_getLogs result differs from logs reconstructed from canonical transaction receipts/,
+    );
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
