@@ -126,7 +126,9 @@ export async function composeResearchAcceptanceReceipt(input, { verifyRatificati
   };
 }
 
-export async function buildApplicabilityAssessment(input, { verifyAssessmentPolicy, verifyHeadObservation }) {
+export async function buildApplicabilityAssessment(input, {
+  verifyAssessmentPolicy, verifyHeadObservation, verifyPredecessorAssessment, verifyRecoveryEvidence,
+}) {
   if (typeof verifyAssessmentPolicy !== 'function' || typeof verifyHeadObservation !== 'function') throw new Error('assessment-policy and head-observation verifiers are required');
   const subjectRoot = requireRoot(input.subjectRoot, 'subjectRoot');
   const assessmentPolicyRoot = requireRoot(input.assessmentPolicyRoot, 'assessmentPolicyRoot');
@@ -140,6 +142,44 @@ export async function buildApplicabilityAssessment(input, { verifyAssessmentPoli
   if (input.outcome === 'invalidated' && dependencyChangeRoots.length === 0) throw new Error('invalidation requires observed dependency-change roots');
   if (input.predecessorAssessmentRoot != null) requireRoot(input.predecessorAssessmentRoot, 'predecessorAssessmentRoot');
   if (recoveryEvidenceRoots.length > 0 && !input.predecessorAssessmentRoot) throw new Error('recovery evidence requires a predecessor assessment');
+
+  let predecessorAssessment = null;
+  if (input.predecessorAssessmentRoot != null) {
+    if (typeof verifyPredecessorAssessment !== 'function') throw new Error('predecessor assessment verifier is required');
+    predecessorAssessment = await verifyPredecessorAssessment(input.predecessorAssessmentRoot, {
+      subjectRoot, assessmentPolicyRoot,
+    });
+    if (predecessorAssessment === null || typeof predecessorAssessment !== 'object' || predecessorAssessment.valid !== true) {
+      throw new Error('predecessor assessment verifier rejected the assessment');
+    }
+    if (predecessorAssessment.assessmentRoot !== input.predecessorAssessmentRoot || predecessorAssessment.subjectRoot !== subjectRoot) {
+      throw new Error('predecessor assessment verifier binding differs from the predecessor root or subject');
+    }
+    if (input.outcome === 'current-observed'
+      && ['invalidated', 'requires-requalification', 'stale-or-unknown', 'conflicting'].includes(predecessorAssessment.outcome)
+      && recoveryEvidenceRoots.length === 0) {
+      throw new Error('requalification from the predecessor outcome requires verified recovery evidence');
+    }
+  }
+  if (recoveryEvidenceRoots.length > 0) {
+    if (typeof verifyRecoveryEvidence !== 'function') throw new Error('recovery-evidence verifier is required');
+    for (const recoveryEvidenceRoot of recoveryEvidenceRoots) {
+      const verified = await verifyRecoveryEvidence(recoveryEvidenceRoot, {
+        predecessorAssessmentRoot: input.predecessorAssessmentRoot,
+        subjectRoot,
+        assessmentPolicyRoot,
+      });
+      if (verified === null || typeof verified !== 'object' || verified.valid !== true) {
+        throw new Error(`recovery evidence verifier rejected ${recoveryEvidenceRoot}`);
+      }
+      if (verified.receiptRoot !== recoveryEvidenceRoot
+        || verified.predecessorAssessmentRoot !== input.predecessorAssessmentRoot
+        || verified.subjectRoot !== subjectRoot
+        || verified.assessmentPolicyRoot !== assessmentPolicyRoot) {
+        throw new Error('recovery evidence verifier binding differs from the receipt, predecessor, subject, or assessment policy');
+      }
+    }
+  }
 
   const asOfCheckpointRoot = input.asOfCheckpointRoot == null ? null : requireRoot(input.asOfCheckpointRoot, 'asOfCheckpointRoot');
   if (input.outcome === 'current-observed' && input.currentPolicyRoot !== assessmentPolicyRoot) throw new Error('current-observed cannot be claimed under a stale or unknown assessment policy');

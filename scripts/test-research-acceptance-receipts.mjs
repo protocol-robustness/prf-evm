@@ -207,3 +207,50 @@ test('structured negative policy and head-observation verifier results fail clos
     verifyHeadObservation: async () => ({ valid: false }),
   }), /head observation verifier rejected/);
 });
+
+test('applicability recovery verifies predecessor and evidence bindings before restoring current status', async () => {
+  const predecessorRoot = root(90);
+  const recoveryRoot = root(91);
+  const base = {
+    subjectRoot: root(92), historicalReceiptRoots: [root(93)], assessmentPolicyRoot: root(94),
+    currentPolicyRoot: root(94), asOfCheckpointRoot: root(95), outcome: 'current-observed',
+    headObservations: [
+      { root: root(96), sourceIdentity: 'source-a', independenceGroup: 'operator-a', checkpointRoot: root(95) },
+      { root: root(97), sourceIdentity: 'source-b', independenceGroup: 'operator-b', checkpointRoot: root(95) },
+    ],
+  };
+  const verifyObservation = async (_root, observation) => ({
+    valid: true, sourceIdentity: observation.sourceIdentity,
+    independenceGroup: observation.independenceGroup, checkpointRoot: observation.checkpointRoot,
+  });
+  const verifyPredecessorAssessment = async (assessmentRoot) => ({
+    valid: true, assessmentRoot, subjectRoot: base.subjectRoot, outcome: 'invalidated',
+  });
+  const verifyRecoveryEvidence = async (receiptRoot, context) => ({ valid: true, receiptRoot, ...context });
+  const options = { verifyAssessmentPolicy: async () => true, verifyHeadObservation: verifyObservation };
+
+  await assert.rejects(buildApplicabilityAssessment({ ...base, predecessorAssessmentRoot: predecessorRoot }, {
+    ...options, verifyPredecessorAssessment,
+  }), /requires verified recovery evidence/);
+  const assessment = await buildApplicabilityAssessment({
+    ...base, predecessorAssessmentRoot: predecessorRoot, recoveryEvidenceRoots: [recoveryRoot],
+  }, { ...options, verifyPredecessorAssessment, verifyRecoveryEvidence });
+  assert.deepEqual(assessment.recoveryEvidenceRoots, [recoveryRoot]);
+
+  await assert.rejects(buildApplicabilityAssessment({
+    ...base, predecessorAssessmentRoot: predecessorRoot, recoveryEvidenceRoots: [recoveryRoot],
+  }, {
+    ...options,
+    verifyPredecessorAssessment: async (assessmentRoot) => ({
+      valid: true, assessmentRoot, subjectRoot: root(999), outcome: 'invalidated',
+    }),
+    verifyRecoveryEvidence,
+  }), /predecessor assessment verifier binding/);
+  await assert.rejects(buildApplicabilityAssessment({
+    ...base, predecessorAssessmentRoot: predecessorRoot, recoveryEvidenceRoots: [recoveryRoot],
+  }, {
+    ...options,
+    verifyPredecessorAssessment,
+    verifyRecoveryEvidence: async (receiptRoot, context) => ({ ...await verifyRecoveryEvidence(receiptRoot, context), subjectRoot: root(999) }),
+  }), /recovery evidence verifier binding/);
+});
