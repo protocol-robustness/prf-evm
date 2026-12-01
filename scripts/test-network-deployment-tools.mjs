@@ -77,7 +77,7 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
-    const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
+    const result = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', outputPath, fetchImpl, now: () => '2026-11-30T00:00:00.000Z' });
     assert.equal(result.schema, 'prf/network-bootstrap.v1');
     assert.equal(result.artifactManifestRoot, root(4));
     assert.equal(result.verification.contractChecks.length, 11);
@@ -87,13 +87,23 @@ test('bootstrap output follows RPC verification and is create-only', async () =>
     assert.equal(validateBootstrap(result), result);
     assert.match(result.verification.endpointIndependence, /out of band/);
     assert.deepEqual(JSON.parse(await readFile(outputPath, 'utf8')), result);
-    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /EEXIST/);
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', outputPath, fetchImpl }), /EEXIST/);
     assert.deepEqual(await readdir(directory), ['bootstrap.json']);
     const dryRunPath = join(directory, 'dry-run.json');
-    const dryRun = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath: dryRunPath, dryRun: true, fetchImpl });
+    const dryRun = await verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', outputPath: dryRunPath, dryRun: true, fetchImpl });
     assert.equal(dryRun.verification.contractChecks.length, 11);
     await assert.rejects(readFile(dryRunPath, 'utf8'), /ENOENT/);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('bootstrap preflight rejects an insecure or credentialed primary RPC URL', async () => {
+  const fetchImpl = async () => { throw new Error('RPC must not be called for an invalid URL'); };
+  for (const rpcUrl of ['http://rpc.test', 'https://user:secret@rpc.test', 'https://rpc.test?token=secret']) {
+    await assert.rejects(
+      verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl, dryRun: true, fetchImpl }),
+      /primary RPC URL must be a credential-free HTTPS URL/,
+    );
+  }
 });
 
 test('bootstrap preflight verifies chain, genesis, anchor, and deployment code at every head source', async () => {
@@ -114,7 +124,7 @@ test('bootstrap preflight verifies chain, genesis, anchor, and deployment code a
             : method === 'eth_getCode' ? '0x6000' : null;
       return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
     };
-    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl }), scenario.error);
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', dryRun: true, fetchImpl }), scenario.error);
   }
 });
 
@@ -128,7 +138,7 @@ test('bootstrap refuses an RPC event-range anchor that differs from the candidat
           : method === 'eth_getCode' ? '0x6000' : null;
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
-  await assert.rejects(verifyAndWriteBootstrap({ candidate: pinned, rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl }), /anchor block hash differs from candidate bootstrap/);
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: pinned, rpcUrl: 'https://rpc.test', dryRun: true, fetchImpl }), /anchor block hash differs from candidate bootstrap/);
 });
 
 test('bootstrap refuses wrong RPC genesis or runtime bytecode', async () => {
@@ -143,9 +153,9 @@ test('bootstrap refuses wrong RPC genesis or runtime bytecode', async () => {
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
-    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /genesis block hash differs/);
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', outputPath, fetchImpl }), /genesis block hash differs/);
     const wrongCode = candidate(); wrongCode.network.genesisBlockHash = hash('2'); wrongCode.network.startBlockHash = hash('1'); wrongCode.contracts[0].runtimeCodeHash = hash('f');
-    await assert.rejects(verifyAndWriteBootstrap({ candidate: wrongCode, rpcUrl: 'http://rpc.test', outputPath, fetchImpl }), /runtime code mismatch/);
+    await assert.rejects(verifyAndWriteBootstrap({ candidate: wrongCode, rpcUrl: 'https://rpc.test', outputPath, fetchImpl }), /runtime code mismatch/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -197,12 +207,12 @@ test('bootstrap rejects JSON-RPC responses for a different request ID or version
     const { id } = JSON.parse(request.body);
     return { ok: true, json: async () => ({ jsonrpc: '2.0', id: id + 1, result: '0x14a34' }) };
   };
-  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl: wrongId }), /response version or ID does not match request/);
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', dryRun: true, fetchImpl: wrongId }), /response version or ID does not match request/);
   const wrongVersion = async (_url, request) => {
     const { id } = JSON.parse(request.body);
     return { ok: true, json: async () => ({ jsonrpc: '1.0', id, result: '0x14a34' }) };
   };
-  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'http://rpc.test', dryRun: true, fetchImpl: wrongVersion }), /response version or ID does not match request/);
+  await assert.rejects(verifyAndWriteBootstrap({ candidate: candidate(), rpcUrl: 'https://rpc.test', dryRun: true, fetchImpl: wrongVersion }), /response version or ID does not match request/);
 });
 
 test('transaction relay rejects uncorrelated or incomplete JSON-RPC responses', async () => {

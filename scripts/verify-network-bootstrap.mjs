@@ -118,6 +118,15 @@ export function validateBootstrapCandidate(candidate) {
 
 export async function verifyAndWriteBootstrap({ candidate, rpcUrl, outputPath, dryRun = false, fetchImpl = fetch, now = () => new Date().toISOString() }) {
   validateBootstrapCandidate(candidate);
+  let primaryUrl;
+  try {
+    primaryUrl = new URL(rpcUrl);
+  } catch {
+    throw new Error('primary RPC URL must be a credential-free HTTPS URL');
+  }
+  if (primaryUrl.protocol !== 'https:' || primaryUrl.username || primaryUrl.password || primaryUrl.search || primaryUrl.hash) {
+    throw new Error('primary RPC URL must be a credential-free HTTPS URL');
+  }
   if (!dryRun && !outputPath) throw new Error('outputPath is required outside dry-run mode');
   let id = 0;
   const rpc = async (method, params, endpoint = rpcUrl) => {
