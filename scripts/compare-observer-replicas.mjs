@@ -64,7 +64,7 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
   const sourceBindings = normalized.map(({ identity, keyFingerprint, independenceGroup }) => ({
     identity, keyFingerprint, independenceGroup,
   })).sort((a, b) => a.identity.localeCompare(b.identity));
-  const stateRoot = hash('prf/network-observer-replica-state.v1\n' + canonicalJson({
+  const stateRoot = hash('prf/network-observer-replica-state.v2\n' + canonicalJson({
     bootstrapFingerprint: fingerprint,
     chainId: String(bootstrap.chainId),
     genesisBlockHash: bootstrap.genesisBlockHash.toLowerCase(),
@@ -73,7 +73,7 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
     sourceBindings,
   }));
   return {
-    schema: 'prf/network-observer-replica-comparison.v1',
+    schema: 'prf/network-observer-replica-comparison.v2',
     bootstrapFingerprint: fingerprint,
     chainId: String(bootstrap.chainId),
     genesisBlockHash: bootstrap.genesisBlockHash.toLowerCase(),

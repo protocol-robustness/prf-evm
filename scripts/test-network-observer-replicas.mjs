@@ -46,7 +46,7 @@ test('matching distinct replicas produce a deterministic shared cursor and histo
   ];
   const first = compareObserverReplicas({ bootstrap, replicas });
   const second = compareObserverReplicas({ bootstrap, replicas });
-  assert.equal(first.schema, 'prf/network-observer-replica-comparison.v1');
+  assert.equal(first.schema, 'prf/network-observer-replica-comparison.v2');
   assert.equal(first.stateRoot, second.stateRoot);
   assert.equal(first.cursor.hash, hash('2'));
   assert.equal(first.eventCount, 1);
