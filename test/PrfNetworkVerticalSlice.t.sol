@@ -329,6 +329,11 @@ contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
             ));
             vm.expectRevert(PrfStatementAdmission.ProofVerificationFailed.selector);
             admission.admitStatement(verifierId, STATEMENT, abi.encode(bytes32(uint256(1))), publicValues);
+            bytes memory alteredPublicValues = abi.encodePacked(publicValues);
+            alteredPublicValues[383] = bytes1(uint8(alteredPublicValues[383]) ^ 1);
+            vm.expectRevert(PrfStatementAdmission.ProofVerificationFailed.selector);
+            admission.admitStatement(verifierId, STATEMENT, syntheticProof, alteredPublicValues);
+            assertEq(admission.admittedCount(), 0);
             bytes32 receiptId = admission.admitStatement(verifierId, STATEMENT, syntheticProof, publicValues);
             assertEq(admission.admittedCount(), 1);
             allocator.create(operationId, STATEMENT, CONFIGURATION, 0, token, availableAmount, address(0xDEAD));
