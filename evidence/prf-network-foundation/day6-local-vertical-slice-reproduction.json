@@ -1,0 +1,50 @@
+{
+  "schema": "prf/network-foundation-local-vertical-slice-evidence.v1",
+  "scope": "two isolated local Forge EVM executions",
+  "sourceRevision": "3eda5a9da81f2b81312b6eebd804110f868dea28",
+  "command": "pnpm network-vertical-slice:repro",
+  "sourceArtifacts": {
+    "runner": {
+      "path": "scripts/reproduce-network-vertical-slice.mjs",
+      "sha256": "b0dbad702f95d881d31d725f7ad8373c24522f2869345ce283716c3a4b47b8a9"
+    },
+    "foundryScenario": {
+      "path": "test/PrfNetworkVerticalSlice.t.sol",
+      "sha256": "149a228d95afc2a491c76d3a3bf9ebf7a914af161f458e7c5eedd4ebd0221469"
+    },
+    "packageManifest": {
+      "path": "package.json",
+      "sha256": "eb2277a9e8f9a423960184e80e93de89b14759ab04fe3f586e6c886b0a1c0685"
+    }
+  },
+  "runs": [
+    {
+      "label": "forge-process-a",
+      "definitionRoot": "0x4cdc17145027aa71252c26aa66fd25e04f87f7b48d6a5538c048c59dcd132bc4",
+      "operationId": "0x55f12eb078d9a672f14c4268f237d1b46d1699ab7cabfcc9b92a6de5b46cbcb2",
+      "dispositionRoot": "0x06064a5efb389d48f37bb59232bb8b76516a324c110fb2dc1938c582b20ff35e",
+      "allocationRoot": "0x435d04a26a2fd7aa9ce3e07f5a141781bf1391418dd8b8bf3ae7bd5ecf00a690",
+      "checkpointRoot": "0x10530b629df518149beb2cdd90fcad80de35706c98812bfce43d84ee606428ea"
+    },
+    {
+      "label": "forge-process-b",
+      "definitionRoot": "0x4cdc17145027aa71252c26aa66fd25e04f87f7b48d6a5538c048c59dcd132bc4",
+      "operationId": "0x55f12eb078d9a672f14c4268f237d1b46d1699ab7cabfcc9b92a6de5b46cbcb2",
+      "dispositionRoot": "0x06064a5efb389d48f37bb59232bb8b76516a324c110fb2dc1938c582b20ff35e",
+      "allocationRoot": "0x435d04a26a2fd7aa9ce3e07f5a141781bf1391418dd8b8bf3ae7bd5ecf00a690",
+      "checkpointRoot": "0x10530b629df518149beb2cdd90fcad80de35706c98812bfce43d84ee606428ea"
+    }
+  ],
+  "matchedRoots": [
+    "definitionRoot",
+    "operationId",
+    "dispositionRoot",
+    "allocationRoot",
+    "checkpointRoot"
+  ],
+  "limitations": [
+    "Forge processes create isolated local EVM executions, not independently operated network nodes.",
+    "The scenario uses a no-op SP1 verifier, policy and checkpoint-authority mocks, synthetic event/state roots, and one-member checkpoint authority.",
+    "No researcher ratification, public bootstrap replay, or independent reviewer signature is established."
+  ]
+}
