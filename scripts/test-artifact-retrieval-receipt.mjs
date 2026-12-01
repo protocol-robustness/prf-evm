@@ -91,7 +91,7 @@ test('retrieval receipt records an observation and fails closed on missing respo
     artifact,
     nodeIdentity: 'storage-a',
     nodeKey: 'key-fingerprint-a',
-    requestNonce: 'nonce',
+    requestNonce: 'ab'.repeat(32),
     retrievedAt: '2026-11-30T00:00:00.000Z',
     responseStatus: 0,
     bytes: null,
@@ -100,6 +100,25 @@ test('retrieval receipt records an observation and fails closed on missing respo
   assert.equal(receipt.artifactRoot, `sha256:${artifact.artifactRoot}`);
   assert.equal(receipt.verificationResult, 'rejected');
   assert.match(receipt.limitation, /does not establish continuous or permanent availability/);
+});
+
+test('retrieval receipts require canonical artifact and observation metadata', () => {
+  const artifact = artifactFor(Buffer.from('artifact'));
+  const input = {
+    artifact,
+    nodeIdentity: 'storage-a',
+    nodeKey: 'key-fingerprint-a',
+    requestNonce: 'ab'.repeat(32),
+    retrievedAt: '2026-11-30T00:00:00.000Z',
+    responseStatus: 200,
+    bytes: Buffer.from('artifact'),
+  };
+  assert.equal(makeRetrievalReceipt(input).verificationResult, 'verified');
+  assert.throws(() => makeRetrievalReceipt({ ...input, nodeIdentity: ' ' }), /node identity and key fingerprint/);
+  assert.throws(() => makeRetrievalReceipt({ ...input, requestNonce: 'nonce' }), /32-byte lowercase hex/);
+  assert.throws(() => makeRetrievalReceipt({ ...input, retrievedAt: '2026-11-30' }), /canonical UTC timestamp/);
+  assert.throws(() => makeRetrievalReceipt({ ...input, responseStatus: 99 }), /HTTP status/);
+  assert.throws(() => makeRetrievalReceipt({ ...input, artifact: { ...artifact, byteLength: -1 } }), /canonical root, CID/);
 });
 
 test('verifies dag-pb root block bytes without flattening UnixFS content', () => {

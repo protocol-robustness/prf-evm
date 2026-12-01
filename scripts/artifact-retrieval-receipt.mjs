@@ -83,6 +83,21 @@ export function verifyArtifactBytes({ expectedArtifactRoot, expectedCid, expecte
 }
 
 export function makeRetrievalReceipt({ artifact, nodeIdentity, nodeKey, requestNonce, retrievedAt, responseStatus, bytes }) {
+  if (!artifact || typeof artifact !== 'object'
+    || !/^(?:sha256:)?[0-9a-f]{64}$/.test(artifact.artifactRoot ?? '')
+    || typeof artifact.cid !== 'string' || !artifact.cid
+    || !Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 0
+    || !/^[0-9a-f]{64}$/.test(artifact.byteDigest ?? '')) {
+    throw new Error('artifact must contain a canonical root, CID, byte length, and SHA-256 digest');
+  }
+  if (typeof nodeIdentity !== 'string' || !nodeIdentity.trim()
+    || typeof nodeKey !== 'string' || !nodeKey.trim()) throw new Error('node identity and key fingerprint are required');
+  if (typeof requestNonce !== 'string' || !/^[0-9a-f]{64}$/.test(requestNonce)) throw new Error('requestNonce must be 32-byte lowercase hex');
+  if (typeof retrievedAt !== 'string' || !Number.isFinite(Date.parse(retrievedAt))
+    || new Date(retrievedAt).toISOString() !== retrievedAt) throw new Error('retrievedAt must be a canonical UTC timestamp');
+  if (!Number.isSafeInteger(responseStatus) || responseStatus < 0 || (responseStatus > 0 && responseStatus < 100) || responseStatus > 599) {
+    throw new Error('responseStatus must be zero or an HTTP status from 100 through 599');
+  }
   const check = responseStatus === 200 && bytes != null
     ? verifyArtifactBytes({
       expectedArtifactRoot: artifact.artifactRoot,
