@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
   "scope": "two local Anvil chains with separate observer processes",
-  "sourceRevision": "cb9e36666351f75664d0e0c3fc416afc96eae18a",
+  "sourceRevision": "7eb0440e7d2485c9ad0abe7f97030a54f152a735",
   "command": "pnpm network-observer:local-anvil-repro",
   "sourceArtifacts": {
     "runner": {
@@ -27,6 +27,10 @@
     "packageManifest": {
       "path": "package.json",
       "sha256": "a2edd0625f6960d6adac1ae889baa8529f707f9cf7099e059a9dc392cbb143e8"
+    },
+    "replicaComparator": {
+      "path": "scripts/compare-observer-replicas.mjs",
+      "sha256": "18f88154e3e90fc994b2c86169d8414d4ee44c633b9aaacc8800a2023223a658"
     }
   },
   "result": {
