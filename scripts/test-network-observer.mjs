@@ -31,6 +31,19 @@ const bootstrap = () => ({
   contracts: [{ role: 'operations', address, runtimeCodeHash }],
 });
 
+test('observer rejects JSON-RPC responses with mismatched IDs or versions', async () => {
+  const wrongId = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: id + 1, result: '0x14a34' }) };
+  };
+  await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath: '/tmp/unused-observer.json', fetchImpl: wrongId }), /response version or ID does not match request/);
+  const wrongVersion = async (_url, request) => {
+    const { id } = JSON.parse(request.body);
+    return { ok: true, json: async () => ({ jsonrpc: '1.0', id, result: '0x14a34' }) };
+  };
+  await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath: '/tmp/unused-observer.json', fetchImpl: wrongVersion }), /response version or ID does not match request/);
+});
+
 test('bootstrap requires finality, chain genesis, and pinned contract code', () => {
   assert.equal(validateBootstrap(bootstrap()).chainId, '84532');
   assert.throws(() => validateBootstrap({ ...bootstrap(), finality: { mode: 'latest' } }), /finality mode/);
@@ -54,11 +67,11 @@ test('restart rejects a persisted cursor before the configured bootstrap anchor'
     cursor: { number: 0, hash: hash('1') }, logs: [],
   }));
   const rpc = async (_url, request) => {
-    const { method, params } = JSON.parse(request.body);
+    const { method, params, id } = JSON.parse(request.body);
     const result = method === 'eth_chainId' ? '0x14a34'
       : method === 'eth_getBlockByNumber' && params[0] === '0x0' ? { number: '0x0', hash: hash('1') }
         : null;
-    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: 1, result }) };
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
     await assert.rejects(syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: config, statePath, fetchImpl: rpc }), /cursor precedes the trusted bootstrap anchor/);
@@ -86,7 +99,7 @@ test('sync persists finalized event ranges and restart resumes without duplicate
   let logCalls = 0;
   let hashAtTwo = hash('c');
   const rpc = async (_url, request) => {
-    const { method, params } = JSON.parse(request.body);
+    const { method, params, id } = JSON.parse(request.body);
     let result;
     if (method === 'eth_chainId') result = '0x14a34'; // 84532
     else if (method === 'eth_getCode') result = '0x6000';
@@ -96,7 +109,7 @@ test('sync persists finalized event ranges and restart resumes without duplicate
     else if (method === 'eth_getBlockByNumber' && params[0] === '0x2') result = { number: '0x2', hash: hashAtTwo };
     else if (method === 'eth_getBlockByNumber' && params[0] === 'finalized') result = { number: '0x2', hash: hashAtTwo };
     else throw new Error(`unexpected RPC: ${method} ${params[0]}`);
-    return { ok: true, json: async () => ({ jsonrpc: '2.0', id: 1, result }) };
+    return { ok: true, json: async () => ({ jsonrpc: '2.0', id, result }) };
   };
   try {
     const first = await syncObserver({ rpcUrl: 'http://rpc.test', bootstrap: bootstrap(), statePath, fetchImpl: rpc });

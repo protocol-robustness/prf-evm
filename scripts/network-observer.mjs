@@ -139,14 +139,16 @@ export function normalizeLogs(logs, contractsByAddress, fromBlock, toBlock) {
 async function createRpc(rpcUrl, fetchImpl) {
   let id = 0;
   return async (method, params) => {
+    const requestId = ++id;
     const response = await fetchImpl(rpcUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new Error(`RPC HTTP ${response.status} for ${method}`);
     const payload = await response.json();
+    if (payload?.jsonrpc !== '2.0' || payload.id !== requestId) throw new Error(`RPC ${method} failed: response version or ID does not match request`);
     if (payload.error) throw new Error(`RPC ${method} failed: ${payload.error.message ?? 'unknown error'}`);
     if (!Object.hasOwn(payload, 'result')) throw new Error(`RPC ${method} response has no result`);
     return payload.result;
