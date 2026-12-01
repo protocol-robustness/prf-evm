@@ -225,13 +225,18 @@ contract PrfNetworkCheckpoint is ERC165, IPrfNetworkCheckpoint {
         _firstSuccessor[predecessorRoot] = selectedRoot;
         --_activeConflictCount;
         if (_activeConflictCount == 0) {
-            _headRoot = selectedRoot;
-            _headSequence = _sequences[selectedRoot];
+            _headRoot = _canonicalTip(selectedRoot);
+            _headSequence = _sequences[_headRoot];
         } else {
             _headRoot = bytes32(0);
             _headSequence = 0;
         }
         emit CheckpointConflictResolved(predecessorRoot, selectedRoot);
+    }
+
+    function _canonicalTip(bytes32 root) private view returns (bytes32 tip) {
+        tip = root;
+        while (_firstSuccessor[tip] != bytes32(0)) tip = _firstSuccessor[tip];
     }
 
     function checkpoint(bytes32 checkpointRoot) external view override returns (Checkpoint memory) {

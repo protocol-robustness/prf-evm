@@ -217,6 +217,30 @@ contract PrfNetworkCheckpointTest is Test {
         assertEq(sequence, 1);
     }
 
+    function testResolvingOlderConflictRestoresTipOfSelectedBranch() public {
+        IPrfNetworkCheckpoint.Checkpoint memory first =
+            _candidate(1, INITIAL_CHECKPOINT, keccak256("selected-branch-first"));
+        bytes32 firstRoot = checkpoints.propose(first, _twoSignatures(first));
+        IPrfNetworkCheckpoint.Checkpoint memory descendant =
+            _candidate(2, firstRoot, keccak256("selected-branch-descendant"));
+        bytes32 descendantRoot = checkpoints.propose(descendant, _twoSignatures(descendant));
+
+        IPrfNetworkCheckpoint.Checkpoint memory competing =
+            _candidate(1, INITIAL_CHECKPOINT, keccak256("competing-branch-first"));
+        bytes32 competingRoot = checkpoints.computeCheckpointRoot(competing);
+        checkpoints.propose(competing, _twoSignatures(competing));
+
+        bytes32 resolution =
+            sha256(abi.encodePacked("prf.checkpoint-conflict-resolution.v1", INITIAL_CHECKPOINT, firstRoot));
+        authority.setAuthorizedRoot(resolution);
+        checkpoints.resolveConflict(INITIAL_CHECKPOINT, firstRoot, hex"03");
+
+        (bytes32 head, uint64 sequence) = checkpoints.canonicalHead();
+        assertEq(head, descendantRoot);
+        assertEq(sequence, 2);
+        assertEq(checkpoints.checkpoint(competingRoot).sequence, 1);
+    }
+
     function testPolicyAndMembershipRotationRequiresOutgoingAuthorityAndActivatesNextEpoch() public {
         bytes32 nextPolicy = keccak256("next-policy");
         bytes32 nextMembership = keccak256("next-membership");
