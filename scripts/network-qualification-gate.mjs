@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
+
 const ROOT = /^sha256:[0-9a-f]{64}$/;
 const HEX_HASH = /^0x[0-9a-f]{64}$/i;
 export const QUALIFICATION_FREEZE_ROOT = 'sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d';
+const QUALIFICATION_DOMAIN = 'prf.network-pilot-qualification.v1\n';
 
 export const REQUIRED_NEGATIVE_TESTS = [
   'unauthorizedUpdates',
@@ -17,10 +20,33 @@ function requireRoot(value, label) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
 }
 
+function canonicalJson(value) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  throw new Error('qualification bundle contains a non-canonical JSON value');
+}
+
+export function computeNetworkQualificationRoot(bundle) {
+  if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) throw new Error('qualification bundle object is required');
+  const { qualificationRoot: _qualificationRoot, independentReviewer, ...contents } = bundle;
+  if (!independentReviewer || typeof independentReviewer !== 'object' || Array.isArray(independentReviewer)) {
+    throw new Error('independent reviewer identity is required to compute qualification root');
+  }
+  const { signature: _signature, ...reviewerIdentity } = independentReviewer;
+  const payload = { ...contents, independentReviewer: reviewerIdentity };
+  const digest = createHash('sha256').update(QUALIFICATION_DOMAIN + canonicalJson(payload), 'utf8').digest('hex');
+  return `sha256:${digest}`;
+}
+
 export async function qualifyNetworkPilot(bundle, verifiers) {
   if (bundle?.schema !== 'prf/network-pilot-qualification.v1') throw new Error('unsupported qualification bundle schema');
   if (bundle.freezeRoot !== QUALIFICATION_FREEZE_ROOT) throw new Error('qualification bundle is not bound to the frozen network specification');
   requireRoot(bundle.qualificationRoot, 'qualificationRoot');
+  if (computeNetworkQualificationRoot(bundle) !== bundle.qualificationRoot) throw new Error('qualification root does not match canonical bundle contents');
   if (!bundle.implementerIdentity || !bundle.deployment || bundle.deployment.chainId !== '84532') throw new Error('Base Sepolia deployment identity is required');
   if (!HEX_HASH.test(bundle.deployment.genesisBlockHash ?? '')) throw new Error('Base Sepolia genesis hash is required');
   requireRoot(bundle.deployment.prfGenesisRoot, 'deployment.prfGenesisRoot');

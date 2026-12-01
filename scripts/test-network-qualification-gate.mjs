@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
+import { computeNetworkQualificationRoot, qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
 import { bindArtifactManifestVerifier, computeNetworkBootstrapRoot, createArtifactManifest } from './artifact-manifest.mjs';
 import { createHash } from 'node:crypto';
 
 const root = (n) => `sha256:${n.toString(16).padStart(64, '0')}`;
 const hex = (char) => `0x${char.repeat(64)}`;
+const refreshRoot = (value) => { value.qualificationRoot = computeNetworkQualificationRoot(value); return value; };
 
 function bundle() {
-  return {
+  const result = {
     schema: 'prf/network-pilot-qualification.v1',
     freezeRoot: QUALIFICATION_FREEZE_ROOT,
     qualificationRoot: root(50),
@@ -42,6 +43,8 @@ function bundle() {
     realFunds: false,
     productionSecurityAcceptance: false,
   };
+  result.qualificationRoot = computeNetworkQualificationRoot(result);
+  return result;
 }
 
 const verifiers = {
@@ -55,35 +58,49 @@ const verifiers = {
 test('qualification receipt requires matching independent nodes and all evidence', async () => {
   const receipt = await qualifyNetworkPilot(bundle(), verifiers);
   assert.equal(receipt.status, 'qualified-testnet-pilot');
-  assert.equal(receipt.qualificationRoot, root(50));
+  assert.equal(receipt.qualificationRoot, computeNetworkQualificationRoot(bundle()));
   assert.equal(receipt.realFunds, false);
   assert.equal(receipt.productionSecurityAcceptance, false);
   assert.equal(receipt.checkpointRoot, root(5));
   assert.equal(Object.keys(receipt.negativeTestRoots).length, REQUIRED_NEGATIVE_TESTS.length);
 });
 
+test('qualification root binds every bundle field and reviewer identity', async () => {
+  const altered = bundle();
+  altered.deployment.genesisBlockHash = hex('9');
+  await assert.rejects(qualifyNetworkPilot(altered, verifiers), /qualification root does not match canonical bundle contents/);
+  const changedReviewer = bundle();
+  changedReviewer.independentReviewer.signingKeyId = 'different-key';
+  await assert.rejects(qualifyNetworkPilot(changedReviewer, verifiers), /qualification root does not match canonical bundle contents/);
+  const changedSignature = bundle();
+  changedSignature.independentReviewer.signature = 'different-signature';
+  assert.equal(computeNetworkQualificationRoot(changedSignature), changedSignature.qualificationRoot);
+});
+
 test('qualification fails on node disagreement, shared operators, or incomplete ranges', async () => {
-  const disagreement = bundle(); disagreement.nodes[1].stateRoot = root(30);
+  const disagreement = refreshRoot(bundle()); disagreement.nodes[1].stateRoot = root(30); refreshRoot(disagreement);
   await assert.rejects(qualifyNetworkPilot(disagreement, verifiers), /disagree on stateRoot/);
-  const sameGroup = bundle(); sameGroup.nodes[1].independenceGroup = sameGroup.nodes[0].independenceGroup;
+  const sameGroup = refreshRoot(bundle()); sameGroup.nodes[1].independenceGroup = sameGroup.nodes[0].independenceGroup; refreshRoot(sameGroup);
   await assert.rejects(qualifyNetworkPilot(sameGroup, verifiers), /independence groups must be distinct/);
-  const incomplete = bundle(); incomplete.nodes[1].completeFinalizedRange = false;
+  const incomplete = refreshRoot(bundle()); incomplete.nodes[1].completeFinalizedRange = false; refreshRoot(incomplete);
   await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /complete finalized event range/);
 });
 
 test('qualification fails on missing outage evidence or a mandatory negative test', async () => {
-  const onlineOrigin = bundle(); onlineOrigin.artifactRetrievals[0].originOffline = false;
+  const onlineOrigin = refreshRoot(bundle()); onlineOrigin.artifactRetrievals[0].originOffline = false; refreshRoot(onlineOrigin);
   await assert.rejects(qualifyNetworkPilot(onlineOrigin, verifiers), /origin and primary storage offline/);
-  const missingNegative = bundle(); missingNegative.negativeTests.pop();
+  const missingNegative = refreshRoot(bundle()); missingNegative.negativeTests.pop(); refreshRoot(missingNegative);
   await assert.rejects(qualifyNetworkPilot(missingNegative, verifiers), /missing mandatory negative tests/);
 });
 
 test('qualification requires every artifact to be retrieved from two distinct replicas', async () => {
-  const incomplete = bundle();
+  const incomplete = refreshRoot(bundle());
   incomplete.artifactManifest.artifactRoots.push(root(99));
+  refreshRoot(incomplete);
   await assert.rejects(qualifyNetworkPilot(incomplete, verifiers), /each manifest artifact must be retrieved from two distinct replica nodes/);
-  const unlisted = bundle();
+  const unlisted = refreshRoot(bundle());
   unlisted.artifactRetrievals[1].artifactRoot = root(99);
+  refreshRoot(unlisted);
   await assert.rejects(qualifyNetworkPilot(unlisted, verifiers), /outside the pinned manifest/);
   await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyArtifactManifest: async () => false }), /artifact manifest is not complete and pinned/);
 });
@@ -124,6 +141,7 @@ test('qualification accepts only a complete manifest bound by the exact trusted 
     manifest,
   };
   input.artifactRetrievals = input.artifactRetrievals.map((retrieval) => ({ ...retrieval, artifactRoot }));
+  refreshRoot(input);
   const trustedVerifier = {
     ...verifiers,
     verifyArtifactManifest: bindArtifactManifestVerifier(async (requestedRoot) => requestedRoot === bootstrapRoot ? bootstrap : null),
@@ -133,13 +151,14 @@ test('qualification accepts only a complete manifest bound by the exact trusted 
 
   const altered = structuredClone(input);
   altered.artifactManifest.manifest.artifacts[0].byteLength += 1;
+  refreshRoot(altered);
   await assert.rejects(qualifyNetworkPilot(altered, trustedVerifier), /artifact manifest is not complete and pinned/);
 });
 
 test('qualification fails when independent review is not actually independent or valid', async () => {
-  const sameOperator = bundle(); sameOperator.independentReviewer.identity = sameOperator.implementerIdentity;
+  const sameOperator = bundle(); sameOperator.independentReviewer.identity = sameOperator.implementerIdentity; refreshRoot(sameOperator);
   await assert.rejects(qualifyNetworkPilot(sameOperator, verifiers), /separate identity/);
-  const storageOperator = bundle(); storageOperator.independentReviewer.identity = 'storage-a';
+  const storageOperator = bundle(); storageOperator.independentReviewer.identity = 'storage-a'; refreshRoot(storageOperator);
   await assert.rejects(qualifyNetworkPilot(storageOperator, verifiers), /separate identity/);
   await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyReviewerSignature: async () => false }), /reviewer signature verification failed/);
 });
