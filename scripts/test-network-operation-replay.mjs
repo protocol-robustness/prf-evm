@@ -103,8 +103,10 @@ test('rejects invalid submission ids, duplicate effects, policy substitution, an
   assert.throws(() => replayOperationLifecycle(bootstrap, [submitted, disposition(computeOperationId(entry), entry.policyRoot, 3, 1)]), /deterministic evidence/);
   assert.throws(() => replayOperationLifecycle(bootstrap, [event, submitted]), /precedes or lacks its submission/);
   const unrelated = { ...submitted, topics: [bytes32(99)], data: '0x' };
+  assert.throws(() => replayOperationLifecycle(bootstrap, [unrelated]), /unknown event from pinned operations contract/);
+  assert.throws(() => replayOperationLifecycle(bootstrap, [{ ...submitted, topics: [], data: '0x' }]), /unknown event from pinned operations contract.*no topic/);
   assert.throws(() => replayOperationLifecycle(bootstrap, [
-    { ...unrelated, logIndex: '0x1' }, { ...unrelated, logIndex: '0x0', transactionHash: bytes32(92) },
+    submission(fields(11), 1), submission(fields(12), 0),
   ]), /not in canonical event order/);
   assert.throws(() => replayOperationLifecycle({ ...bootstrap, prfGenesisRoot: undefined }, [submitted]), /PRF genesis root/);
 });

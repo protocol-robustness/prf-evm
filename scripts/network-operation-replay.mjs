@@ -141,6 +141,8 @@ export function replayOperationLifecycle(bootstrap, logs) {
       if (deterministicRoot != null && dispositionRoot !== `0x${deterministicRoot}`) throw new Error(`operation ${status} root does not match its deterministic evidence: ${operationId}`);
       submission.status = status;
       submission.dispositionRoot = dispositionRoot;
+    } else {
+      throw new Error(`unknown event from pinned operations contract at log[${index}]: ${topic0 ?? '<no topic>'}`);
     }
   }
 

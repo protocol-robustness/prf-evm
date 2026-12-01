@@ -153,6 +153,8 @@ export function replayRegistry(bootstrap, logs) {
       canonical.set(pointerKey, root);
       scopeOwners.set(scopeId, definition.owner);
       selections.push({ scopeId, definitionId, revisionRoot: root, previousRoot, selector, version: version.toString() });
+    } else {
+      throw new Error(`unknown event from pinned registry contract at log[${index}]: ${eventTopic ?? '<no topic>'}`);
     }
   }
 

@@ -109,8 +109,9 @@ test('rejects stale predecessor/version, unauthorized owner, missing owner bindi
   ]), /unauthorized/);
   assert.throws(() => replayRegistry(bootstrap, [...publishEvents(first, address('4'), 0).slice(0, 1)]), /lacks its owner commitment/);
   assert.throws(() => replayRegistry(bootstrap, [initial[1], initial[0]]), /canonical event order|preceding publication/);
-  const unrelated = (index, transactionHash) => log([b32('9')], '', index, transactionHash);
-  assert.throws(() => replayRegistry(bootstrap, [
-    unrelated(1, b32('c')), unrelated(0, b32('d')),
-  ]), /canonical event order/);
+  assert.throws(() => replayRegistry(bootstrap, [log([b32('9')], '', 0)]), /unknown event from pinned registry contract/);
+  assert.throws(() => replayRegistry(bootstrap, [log([], '', 0)]), /unknown event from pinned registry contract.*no topic/);
+  const anotherScope = makeDefinition({ scopeId: b32('e'), contentRoot: b32('7'), version: 1, owner });
+  const outOfOrder = publishEvents(anotherScope, address('4'), 3).map((entry) => ({ ...entry, blockNumber: '0x0' }));
+  assert.throws(() => replayRegistry(bootstrap, [...initial, ...outOfOrder]), /canonical event order/);
 });
