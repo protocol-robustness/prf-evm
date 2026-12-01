@@ -106,17 +106,25 @@ test('ratification and evidence verifier verdicts require explicit positive resu
 });
 
 test('supporting and evidence receipts must bind their exact root, category, target, and policy', async () => {
-  const mismatched = await composeResearchAcceptanceReceipt(input(), {
-    verifyRatification,
-    verifyReceipt: async (receiptRoot, context) => ({
-      ...await verifyReceipt(receiptRoot, context),
-      receiptRoot: root(999),
-    }),
-  });
-  assert.equal(mismatched.outcome, 'finding-pending-qualification');
-  assert.ok(mismatched.unresolvedPrerequisites.includes('publication'));
-  assert.ok(mismatched.unresolvedPrerequisites.includes('applicabilityAssessment'));
-  assert.ok(mismatched.unresolvedPrerequisites.some((item) => item.startsWith('evidence:')));
+  const mutations = [
+    ['receiptRoot', root(999)],
+    ['category', 'wrong-category'],
+    ['targetRoot', root(998)],
+    ['policyRoot', root(997)],
+  ];
+  for (const [field, value] of mutations) {
+    const mismatched = await composeResearchAcceptanceReceipt(input(), {
+      verifyRatification,
+      verifyReceipt: async (receiptRoot, context) => ({
+        ...await verifyReceipt(receiptRoot, context),
+        [field]: value,
+      }),
+    });
+    assert.equal(mismatched.outcome, 'finding-pending-qualification', field);
+    assert.ok(mismatched.unresolvedPrerequisites.includes('publication'), field);
+    assert.ok(mismatched.unresolvedPrerequisites.includes('applicabilityAssessment'), field);
+    assert.ok(mismatched.unresolvedPrerequisites.some((item) => item.startsWith('evidence:')), field);
+  }
 });
 
 test('current applicability requires two verifier-approved independent source groups', async () => {
