@@ -8,7 +8,7 @@ import { keccak256Hex } from './network-observer.mjs';
 const ROOT = /^sha256:[0-9a-f]{64}$/;
 const HASH = /^0x[0-9a-f]{64}$/i;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
-const REQUIRED_ROLES = [
+export const REQUIRED_NETWORK_CONTRACT_ROLES = [
   'genesis', 'authorityAdapter', 'configurationExecutor', 'verifierRegistry',
   'statementAdmission', 'evidenceAnchor', 'registry', 'operationPolicy',
   'operations', 'checkpointAuthority', 'checkpoint',
@@ -56,7 +56,7 @@ export function validateBootstrapCandidate(candidate) {
   requireRoot(candidate.initialPolicyRoot, 'initialPolicyRoot');
   requireRoot(candidate.initialMembershipRoot, 'initialMembershipRoot');
   requireRoot(candidate.artifactManifestRoot, 'artifactManifestRoot');
-  if (!Array.isArray(candidate.contracts) || candidate.contracts.length < REQUIRED_ROLES.length) throw new Error('bootstrap needs the full pinned foundation dependency closure');
+  if (!Array.isArray(candidate.contracts) || candidate.contracts.length < REQUIRED_NETWORK_CONTRACT_ROLES.length) throw new Error('bootstrap needs the full pinned foundation dependency closure');
   const contractAddresses = new Set();
   const contractRoles = new Set();
   for (const contract of candidate.contracts) {
@@ -65,7 +65,7 @@ export function validateBootstrapCandidate(candidate) {
     contractAddresses.add(contract.address.toLowerCase());
     contractRoles.add(contract.role);
   }
-  for (const role of REQUIRED_ROLES) if (!contractRoles.has(role)) throw new Error(`missing required ${role} deployment`);
+  for (const role of REQUIRED_NETWORK_CONTRACT_ROLES) if (!contractRoles.has(role)) throw new Error(`missing required ${role} deployment`);
   const byRole = new Map(candidate.contracts.map((contract) => [contract.role, contract]));
   for (const contract of candidate.contracts) {
     for (const dependency of contract.dependencies) if (!byRole.has(dependency)) throw new Error(`${contract.role} has unresolved dependency ${dependency}`);

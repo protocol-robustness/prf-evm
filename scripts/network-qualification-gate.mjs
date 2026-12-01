@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { REQUIRED_NETWORK_CONTRACT_ROLES } from './verify-network-bootstrap.mjs';
 
 const ROOT = /^sha256:[0-9a-f]{64}$/;
 const HEX_HASH = /^0x[0-9a-f]{64}$/i;
@@ -50,10 +51,18 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   if (!bundle.implementerIdentity || !bundle.deployment || bundle.deployment.chainId !== '84532') throw new Error('Base Sepolia deployment identity is required');
   if (!HEX_HASH.test(bundle.deployment.genesisBlockHash ?? '')) throw new Error('Base Sepolia genesis hash is required');
   requireRoot(bundle.deployment.prfGenesisRoot, 'deployment.prfGenesisRoot');
-  if (!Array.isArray(bundle.deployment.contracts) || bundle.deployment.contracts.length === 0) throw new Error('deployed contract address/code-hash receipts are required');
+  if (!Array.isArray(bundle.deployment.contracts) || bundle.deployment.contracts.length < REQUIRED_NETWORK_CONTRACT_ROLES.length) throw new Error('full foundation deployment closure is required');
+  const deploymentRoles = new Set();
+  const deploymentAddresses = new Set();
   for (const contract of bundle.deployment.contracts) {
     if (!contract.role || !/^0x[0-9a-f]{40}$/i.test(contract.address ?? '') || !HEX_HASH.test(contract.runtimeCodeHash ?? '')) throw new Error('each deployed contract needs a role, address, and runtime code hash');
+    const address = contract.address.toLowerCase();
+    if (deploymentRoles.has(contract.role) || deploymentAddresses.has(address)) throw new Error('deployed contract roles and addresses must be unique');
+    deploymentRoles.add(contract.role);
+    deploymentAddresses.add(address);
   }
+  const missingRoles = REQUIRED_NETWORK_CONTRACT_ROLES.filter((role) => !deploymentRoles.has(role));
+  if (missingRoles.length) throw new Error(`deployment receipt is missing required roles: ${missingRoles.join(', ')}`);
   if (!/^[0-9a-f]{40}$/.test(bundle.sourcePins?.evmCommit ?? '') || !/^[0-9a-f]{40}$/.test(bundle.sourcePins?.prfCommit ?? '')) throw new Error('EVM and PRF source commits must be pinned');
   if (bundle.realFunds !== false || bundle.productionSecurityAcceptance !== false) throw new Error('pilot must use no real funds and must not claim production security acceptance');
   requireRoot(bundle.bootstrapRoot, 'bootstrapRoot');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeNetworkQualificationRoot, qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
 import { bindArtifactManifestVerifier, computeNetworkBootstrapRoot, createArtifactManifest } from './artifact-manifest.mjs';
+import { REQUIRED_NETWORK_CONTRACT_ROLES } from './verify-network-bootstrap.mjs';
 import { createHash } from 'node:crypto';
 
 const root = (n) => `sha256:${n.toString(16).padStart(64, '0')}`;
@@ -27,7 +28,9 @@ function bundle() {
     ],
     deployment: {
       chainId: '84532', genesisBlockHash: hex('1'), prfGenesisRoot: root(2),
-      contracts: [{ role: 'checkpoint', address: `0x${'a'.repeat(40)}`, runtimeCodeHash: hex('2') }],
+      contracts: REQUIRED_NETWORK_CONTRACT_ROLES.map((role, index) => ({
+        role, address: `0x${(index + 1).toString(16).padStart(40, '0')}`, runtimeCodeHash: hex('2'),
+      })),
     },
     nodes: [
       { identity: 'node-a', independenceGroup: 'operator-a', trustedGenesisRoot: root(2), stateRoot: root(3), eventManifestRoot: root(4), checkpointRoot: root(5), eventRangeReceiptRoot: root(6), completeFinalizedRange: true, reconstructionReceiptRoot: root(7) },
@@ -75,6 +78,21 @@ test('qualification root binds every bundle field and reviewer identity', async 
   const changedSignature = bundle();
   changedSignature.independentReviewer.signature = 'different-signature';
   assert.equal(computeNetworkQualificationRoot(changedSignature), changedSignature.qualificationRoot);
+});
+
+test('qualification requires the complete unique foundation deployment closure', async () => {
+  const missingRole = bundle();
+  missingRole.deployment.contracts.pop();
+  refreshRoot(missingRole);
+  await assert.rejects(qualifyNetworkPilot(missingRole, verifiers), /full foundation deployment closure/);
+  const duplicateRole = bundle();
+  duplicateRole.deployment.contracts[1].role = duplicateRole.deployment.contracts[0].role;
+  refreshRoot(duplicateRole);
+  await assert.rejects(qualifyNetworkPilot(duplicateRole, verifiers), /roles and addresses must be unique/);
+  const duplicateAddress = bundle();
+  duplicateAddress.deployment.contracts[1].address = duplicateAddress.deployment.contracts[0].address;
+  refreshRoot(duplicateAddress);
+  await assert.rejects(qualifyNetworkPilot(duplicateAddress, verifiers), /roles and addresses must be unique/);
 });
 
 test('qualification fails on node disagreement, shared operators, or incomplete ranges', async () => {
