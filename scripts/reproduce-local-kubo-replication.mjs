@@ -159,7 +159,12 @@ async function main() {
     await waitForApi(apiUrls[0], restartedOrigin);
     const secondFreshClient = startDaemon(repos[3]);
     daemons.push(secondFreshClient);
-    await waitForApi(apiUrls[3], secondFreshClient);
+    const secondFreshClientNode = await waitForApi(apiUrls[3], secondFreshClient);
+    if (freshClientNode.ID === secondFreshClientNode.ID
+      || [nodes[0].ID, nodes[1].ID].includes(freshClientNode.ID)
+      || [nodes[0].ID, nodes[1].ID].includes(secondFreshClientNode.ID)) {
+      throw new Error('fresh-client Kubo identities must be distinct from each other and both storage nodes');
+    }
     const originAddress = `/ip4/127.0.0.1/tcp/${ports[0].swarm}/p2p/${nodes[0].ID}`;
     runIpfs(repos[3], ['swarm', 'connect', originAddress]);
     runIpfs(repos[3], ['pin', 'add', manifest.artifacts[0].cid, '--progress=false']);
@@ -194,7 +199,7 @@ async function main() {
       originNodeStoppedBeforeFreshClientFetch: true,
       replicaStoppedBeforeSecondFreshClientFetch: true,
       freshClients: 2,
-      freshClientIdentity: freshClientNode.ID,
+      freshClientIdentities: [freshClientNode.ID, secondFreshClientNode.ID],
       artifactManifestRoot: manifest.manifestRoot,
       rootCids: verified.rootCids,
       verifiedBlocks: verified.blockCount,
