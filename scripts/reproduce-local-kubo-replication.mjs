@@ -46,6 +46,40 @@ function startDaemon(repo) {
   return child;
 }
 
+function readCarVarint(bytes, offset) {
+  let value = 0n;
+  let shift = 0n;
+  for (let index = offset; index < bytes.length && shift <= 63n; index += 1) {
+    const byte = bytes[index];
+    value |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) {
+      const length = index + 1 - offset;
+      if (length > 1 && value < (1n << BigInt(7 * (length - 1)))) throw new Error('non-canonical CAR varint in exported archive');
+      if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('CAR varint exceeds safe integer range');
+      return { value: Number(value), offset: index + 1 };
+    }
+    shift += 7n;
+  }
+  throw new Error('truncated or oversized CAR varint in exported archive');
+}
+
+function removeLastCarSection(carBytes) {
+  const header = readCarVarint(carBytes, 0);
+  const headerEnd = header.offset + header.value;
+  if (headerEnd > carBytes.length) throw new Error('truncated CAR header in exported archive');
+  const sections = [];
+  let offset = headerEnd;
+  while (offset < carBytes.length) {
+    const sectionStart = offset;
+    const section = readCarVarint(carBytes, offset);
+    offset = section.offset + section.value;
+    if (offset > carBytes.length) throw new Error('truncated CAR block section in exported archive');
+    sections.push(carBytes.subarray(sectionStart, offset));
+  }
+  if (sections.length < 2) throw new Error('exported CAR needs at least two sections for a missing-block negative');
+  return Buffer.concat([carBytes.subarray(0, headerEnd), ...sections.slice(0, -1)]);
+}
+
 async function waitForApi(apiUrl, child) {
   const deadline = Date.now() + 20_000;
   let lastError;
@@ -120,6 +154,14 @@ async function main() {
       tamperRejected = true;
     }
     if (!tamperRejected) throw new Error('replicated CAR verifier accepted a tampered block');
+    let missingBlockRejected = false;
+    try {
+      verifyArtifactCar({ carBytes: removeLastCarSection(replicatedCar), artifacts: manifest.artifacts });
+    } catch (error) {
+      if (!/CAR root block .*failed verification|CAR is missing linked block/.test(error.message)) throw error;
+      missingBlockRejected = true;
+    }
+    if (!missingBlockRejected) throw new Error('replicated CAR verifier accepted a missing block');
     process.stdout.write(`${JSON.stringify({
       schema: 'prf/local-kubo-replication-reproduction.v1',
       kuboVersion: version,
@@ -130,7 +172,8 @@ async function main() {
       rootCids: verified.rootCids,
       verifiedBlocks: verified.blockCount,
       tamperRejected,
-      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, exported and verified while node A was offline; a tampered exported block was rejected',
+      missingBlockRejected,
+      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline; tampered and missing-block exports were rejected',
       limitation: 'two Kubo processes use independent local repositories on one host; this does not prove independent operators, production storage, retention, signed node identities, or deployment availability',
     }, null, 2)}\n`);
   } finally {
