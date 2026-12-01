@@ -6,9 +6,9 @@ import { computeNetworkFoundationFreezeRoot, verifyNetworkFoundationFreeze } fro
 test('active freeze reproduces the qualification gate root from exact spec bytes and canonical matrix', () => {
   assert.deepEqual(verifyNetworkFoundationFreeze(), {
     freezeRoot: 'sha256:bc0ef134cf227f5fc99a78cd468b17c4ee3826d9c08996f31bb5daad09181c1d',
-    specPath: new URL('../docs/specs/PRF_NETWORK_FOUNDATION_V1.md', import.meta.url).pathname,
+    specPath: 'docs/specs/PRF_NETWORK_FOUNDATION_V1.md',
     specSha256: '0c58e9810b7016e40a86ff360084463f7b9993fdd3a6a7c36d5757e248d1d4cc',
-    matrixPath: new URL('../docs/specs/PRF_NETWORK_FOUNDATION_V1_MATRIX.json', import.meta.url).pathname,
+    matrixPath: 'docs/specs/PRF_NETWORK_FOUNDATION_V1_MATRIX.json',
   });
 });
 

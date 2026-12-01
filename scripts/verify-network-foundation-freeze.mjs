@@ -41,9 +41,9 @@ export function verifyNetworkFoundationFreeze() {
   if (computedRoot !== matrix.freezeRoot) throw new Error('computed freeze root differs from the declared root');
   return {
     freezeRoot: computedRoot,
-    specPath: fileURLToPath(SPEC_PATH),
+    specPath: 'docs/specs/PRF_NETWORK_FOUNDATION_V1.md',
     specSha256: createHash('sha256').update(specBytes).digest('hex'),
-    matrixPath: fileURLToPath(MATRIX_PATH),
+    matrixPath: 'docs/specs/PRF_NETWORK_FOUNDATION_V1_MATRIX.json',
   };
 }
 
