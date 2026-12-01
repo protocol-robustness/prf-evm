@@ -27,7 +27,12 @@ import {
 import {ISP1Verifier} from "../src/verification/interfaces/ISP1Verifier.sol";
 
 contract VerticalSliceVerifier is ISP1Verifier {
-    function verifyProof(bytes32, bytes calldata, bytes calldata) external pure override {}
+    error InvalidSyntheticProof();
+
+    function verifyProof(bytes32 programVKey, bytes calldata publicValues, bytes calldata proofBytes) external pure override {
+        bytes32 expected = keccak256(abi.encodePacked("prf-vertical-slice-synthetic-proof.v1", programVKey, publicValues));
+        if (proofBytes.length != 32 || abi.decode(proofBytes, (bytes32)) != expected) revert InvalidSyntheticProof();
+    }
 }
 
 contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
@@ -319,7 +324,12 @@ contract VerticalSliceConfigurationExecutor is IPrfConfigurationExecutor {
                 availableAmount,
                 0
             );
-            bytes32 receiptId = admission.admitStatement(verifierId, STATEMENT, "synthetic-proof", publicValues);
+            bytes memory syntheticProof = abi.encode(keccak256(
+                abi.encodePacked("prf-vertical-slice-synthetic-proof.v1", verifierVKey, publicValues)
+            ));
+            vm.expectRevert(PrfStatementAdmission.ProofVerificationFailed.selector);
+            admission.admitStatement(verifierId, STATEMENT, abi.encode(bytes32(uint256(1))), publicValues);
+            bytes32 receiptId = admission.admitStatement(verifierId, STATEMENT, syntheticProof, publicValues);
             assertEq(admission.admittedCount(), 1);
             allocator.create(operationId, STATEMENT, CONFIGURATION, 0, token, availableAmount, address(0xDEAD));
             token.mint(address(this), availableAmount);
