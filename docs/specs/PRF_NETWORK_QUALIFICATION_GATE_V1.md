@@ -13,7 +13,7 @@ state/event/checkpoint roots, complete finalized event ranges, fresh-client
 artifact-manifest verification against the trusted bootstrap, and retrieval of
 every manifest artifact from two distinct configured replicas while both origin
 and primary storage are offline, all mandatory negative-test
-receipts, and a valid reviewer
+receipts with a distinct evidence root per test group, and a valid reviewer
 signature from an identity distinct from the implementer and node operators.
 It also requires explicit no-real-funds and no-production-acceptance claims.
 
@@ -36,7 +36,8 @@ Mandatory negative-test groups cover unauthorized updates; stale and competing
 checkpoints; duplicate signatures; duplicate operation effects; wrong domain
 or policy substitution; missing or corrupt artifacts; observer restart and
 reorg; and invalidation and recovery. Each group must have a separately
-verifiable evidence root. A missing or failed group prevents qualification.
+verifiable evidence root distinct from every other group. A missing, shared, or
+failed group prevents qualification.
 
 No valid deployment bundle, reviewer key/signature, independent node pair, or
 public pilot evidence is present in this repository. The qualification gate
