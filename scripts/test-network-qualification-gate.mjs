@@ -181,6 +181,30 @@ test('qualification accepts only a complete manifest bound by the exact trusted 
   await assert.rejects(qualifyNetworkPilot(altered, trustedVerifier), /artifact manifest is not complete and pinned/);
 });
 
+test('qualification rejects structured negative results from every injected verifier', async () => {
+  const cases = [
+    ['verifyDeployment', /deployment receipt verifier rejected/],
+    ['verifyNode', /node receipt rejected/],
+    ['verifyArtifactManifest', /artifact manifest is not complete and pinned/],
+    ['verifyEvidence', /artifact retrieval evidence was rejected/],
+    ['verifyReviewerSignature', /independent reviewer signature verification failed/],
+  ];
+  for (const [name, expected] of cases) {
+    const failing = { ...verifiers, [name]: async () => ({ valid: false }) };
+    await assert.rejects(qualifyNetworkPilot(bundle(), failing), expected, `${name} must reject {valid:false}`);
+  }
+  const artifactRetrievalEvidence = {
+    ...verifiers,
+    verifyEvidence: async (_root, claim) => claim === 'artifact-retrieval' ? { valid: false } : true,
+  };
+  await assert.rejects(qualifyNetworkPilot(bundle(), artifactRetrievalEvidence), /artifact retrieval evidence was rejected/);
+  const negativeTestEvidence = {
+    ...verifiers,
+    verifyEvidence: async (_root, claim) => claim.startsWith('negative-test:') ? { valid: false } : true,
+  };
+  await assert.rejects(qualifyNetworkPilot(bundle(), negativeTestEvidence), /mandatory negative test failed/);
+});
+
 test('qualification fails when independent review is not actually independent or valid', async () => {
   const sameOperator = bundle(); sameOperator.independentReviewer.identity = sameOperator.implementerIdentity; refreshRoot(sameOperator);
   await assert.rejects(qualifyNetworkPilot(sameOperator, verifiers), /separate identity/);

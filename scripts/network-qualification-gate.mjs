@@ -21,6 +21,10 @@ function requireRoot(value, label) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`${label} must be a lowercase sha256 root`);
 }
 
+function verifierAccepted(result) {
+  return result === true || (result !== null && typeof result === 'object' && result.valid === true);
+}
+
 function canonicalJson(value) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
@@ -70,7 +74,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   if (typeof verifiers?.verifyDeployment !== 'function' || typeof verifiers?.verifyNode !== 'function' || typeof verifiers?.verifyEvidence !== 'function' || typeof verifiers?.verifyArtifactManifest !== 'function' || typeof verifiers?.verifyReviewerSignature !== 'function') {
     throw new Error('independent deployment, node, evidence, artifact-manifest, and reviewer verifiers are required');
   }
-  if (!(await verifiers.verifyDeployment(bundle.deployment, bundle.bootstrapRoot))) throw new Error('deployment receipt verifier rejected the deployment');
+  if (!verifierAccepted(await verifiers.verifyDeployment(bundle.deployment, bundle.bootstrapRoot))) throw new Error('deployment receipt verifier rejected the deployment');
   const configuredOperators = new Set([bundle.implementerIdentity]);
   for (const [label, operators] of [['storage', bundle.storageOperators], ['head-source', bundle.headSources]]) {
     if (!Array.isArray(operators) || operators.length < 2) throw new Error(`two configured ${label} operators are required`);
@@ -95,7 +99,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (node.completeFinalizedRange !== true) throw new Error('node did not attest reconstruction of the complete finalized event range');
     if (!node.identity || !node.independenceGroup || nodeIds.has(node.identity) || groups.has(node.independenceGroup)) throw new Error('node identities and independence groups must be distinct');
     if (node.trustedGenesisRoot !== bundle.deployment.prfGenesisRoot) throw new Error('node reconstruction used a different or unpinned PRF genesis');
-    if (!(await verifiers.verifyNode(node, bundle.bootstrapRoot))) throw new Error(`node receipt rejected for ${node.identity}`);
+    if (!verifierAccepted(await verifiers.verifyNode(node, bundle.bootstrapRoot))) throw new Error(`node receipt rejected for ${node.identity}`);
     nodeIds.add(node.identity);
     groups.add(node.independenceGroup);
     configuredOperators.add(node.identity);
@@ -113,7 +117,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (manifestArtifactRoots.has(root)) throw new Error('artifact manifest roots must be unique');
     manifestArtifactRoots.add(root);
   }
-  if (!(await verifiers.verifyArtifactManifest(artifactManifest, bundle.bootstrapRoot))) throw new Error('artifact manifest is not complete and pinned by the trusted bootstrap');
+  if (!verifierAccepted(await verifiers.verifyArtifactManifest(artifactManifest, bundle.bootstrapRoot))) throw new Error('artifact manifest is not complete and pinned by the trusted bootstrap');
   const retrievalNodes = new Set();
   const retrievalNodesByArtifact = new Map();
   const retrievalReceiptRoots = new Set();
@@ -124,7 +128,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (retrievalReceiptRoots.has(receipt.receiptRoot)) throw new Error('artifact retrieval receipt roots must be unique');
     retrievalReceiptRoots.add(receipt.receiptRoot);
     if (!receipt.nodeIdentity || receipt.freshClient !== true || receipt.originOffline !== true || receipt.primaryStorageOffline !== true) throw new Error('fresh-client artifact retrieval must be tested with the origin and primary storage offline');
-    if (!(await verifiers.verifyEvidence(receipt.receiptRoot, 'artifact-retrieval'))) throw new Error('artifact retrieval evidence was rejected');
+    if (!verifierAccepted(await verifiers.verifyEvidence(receipt.receiptRoot, 'artifact-retrieval'))) throw new Error('artifact retrieval evidence was rejected');
     retrievalNodes.add(receipt.nodeIdentity);
     const artifactNodes = retrievalNodesByArtifact.get(receipt.artifactRoot) ?? new Set();
     artifactNodes.add(receipt.nodeIdentity);
@@ -137,7 +141,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   for (const claim of ['originOffline', 'primaryStorageOffline', 'deploymentPreflightApproval']) {
     const root = bundle.operationalEvidence?.[claim];
     requireRoot(root, `operationalEvidence.${claim}`);
-    if (!(await verifiers.verifyEvidence(root, claim))) throw new Error(`${claim} evidence was rejected`);
+  if (!verifierAccepted(await verifiers.verifyEvidence(root, claim))) throw new Error(`${claim} evidence was rejected`);
   }
   if (!Array.isArray(bundle.negativeTests)) throw new Error('mandatory negative-test receipts are required');
   const negativeByName = new Map();
@@ -146,7 +150,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
     if (negativeByName.has(item.name) || !REQUIRED_NEGATIVE_TESTS.includes(item.name)) throw new Error('negative-test names must be known and unique');
     requireRoot(item.receiptRoot, `negativeTests.${item.name}.receiptRoot`);
     if (negativeReceiptRoots.has(item.receiptRoot)) throw new Error('each mandatory negative test must have a distinct evidence root');
-    if (item.result !== 'passed' || !(await verifiers.verifyEvidence(item.receiptRoot, `negative-test:${item.name}`))) throw new Error(`mandatory negative test failed: ${item.name}`);
+    if (item.result !== 'passed' || !verifierAccepted(await verifiers.verifyEvidence(item.receiptRoot, `negative-test:${item.name}`))) throw new Error(`mandatory negative test failed: ${item.name}`);
     negativeByName.set(item.name, item.receiptRoot);
     negativeReceiptRoots.add(item.receiptRoot);
   }
@@ -159,7 +163,7 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   }
   const { signature: _signature, ...reviewerWithoutSignature } = reviewer;
   const reviewerPayload = { ...bundle, independentReviewer: reviewerWithoutSignature };
-  if (!(await verifiers.verifyReviewerSignature(reviewer, reviewerPayload, bundle.qualificationRoot))) throw new Error('independent reviewer signature verification failed');
+  if (!verifierAccepted(await verifiers.verifyReviewerSignature(reviewer, reviewerPayload, bundle.qualificationRoot))) throw new Error('independent reviewer signature verification failed');
 
   return {
     schema: 'prf/network-pilot-qualification-receipt.v1',
