@@ -18,6 +18,10 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+function compareArtifactRoot(left, right) {
+  return left.artifactRoot < right.artifactRoot ? -1 : left.artifactRoot > right.artifactRoot ? 1 : 0;
+}
+
 function canonicalArtifact(artifact, index) {
   if (!artifact || typeof artifact !== 'object' || Array.isArray(artifact)) throw new Error(`artifacts[${index}] must be an object`);
   const allowedFields = new Set(['artifactRoot', 'cid', 'byteLength', 'byteDigest']);
@@ -38,7 +42,7 @@ function canonicalArtifact(artifact, index) {
 
 export function computeArtifactManifestRoot(artifacts) {
   if (!Array.isArray(artifacts) || artifacts.length === 0) throw new Error('artifact manifest must contain at least one artifact');
-  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort((a, b) => a.artifactRoot.localeCompare(b.artifactRoot));
+  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort(compareArtifactRoot);
   if (new Set(canonicalArtifacts.map(({ artifactRoot }) => artifactRoot)).size !== canonicalArtifacts.length) throw new Error('artifact manifest roots must be unique');
   const payload = { schema: MANIFEST_SCHEMA, artifacts: canonicalArtifacts };
   return `sha256:${sha256(Buffer.from(MANIFEST_DOMAIN + canonicalJson(payload), 'utf8'))}`;
@@ -46,7 +50,7 @@ export function computeArtifactManifestRoot(artifacts) {
 
 export function createArtifactManifest(artifacts) {
   if (!Array.isArray(artifacts) || artifacts.length === 0) throw new Error('artifact manifest must contain at least one artifact');
-  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort((a, b) => a.artifactRoot.localeCompare(b.artifactRoot));
+  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort(compareArtifactRoot);
   const manifestRoot = computeArtifactManifestRoot(canonicalArtifacts);
   return { schema: MANIFEST_SCHEMA, manifestRoot, artifacts: canonicalArtifacts };
 }
@@ -65,7 +69,7 @@ export function verifyArtifactManifest(manifest, trustedBootstrap) {
   if (Object.keys(extra).length !== 0) throw new Error('artifact manifest has unknown fields');
   if (!ROOT.test(manifestRoot ?? '')) throw new Error('manifestRoot must be a lowercase sha256 root');
   if (!Array.isArray(artifacts) || artifacts.length === 0) throw new Error('artifact manifest must contain at least one artifact');
-  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort((a, b) => a.artifactRoot.localeCompare(b.artifactRoot));
+  const canonicalArtifacts = artifacts.map(canonicalArtifact).sort(compareArtifactRoot);
   if (new Set(canonicalArtifacts.map(({ artifactRoot }) => artifactRoot)).size !== canonicalArtifacts.length) throw new Error('artifact manifest roots must be unique');
   const computedRoot = computeArtifactManifestRoot(canonicalArtifacts);
   if (manifestRoot !== computedRoot) throw new Error('artifact manifest root does not match its complete canonical contents');
