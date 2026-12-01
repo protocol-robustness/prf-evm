@@ -106,10 +106,12 @@ requires a separately secured transport.
 `compareObserverReplicas` in `scripts/compare-observer-replicas.mjs` checks
 two or more persisted snapshots against the exact same bootstrap fingerprint,
 chain genesis, finalized cursor, and canonical ordered log set. It requires
-distinct caller-supplied identities and independence groups and emits a
-deterministic state comparison root. This is a comparison helper for separate
-observer processes; it does not authenticate those declarations or upgrade
-RPC-asserted history to complete history.
+distinct caller-supplied identities and independence groups, carries optional
+source key fingerprints, rejects duplicate fingerprints, and binds all supplied
+identity, fingerprint, and group declarations into its deterministic comparison
+root. This is a comparison helper for separate observer processes; it does not
+authenticate those declarations or upgrade RPC-asserted history to complete
+history.
 
 ## Limits and remaining PRO-233 work
 

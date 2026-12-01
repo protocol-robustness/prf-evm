@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-anvil-observer-evidence.v1",
   "scope": "two local Anvil chains with separate observer processes",
-  "sourceRevision": "7eb0440e7d2485c9ad0abe7f97030a54f152a735",
+  "sourceRevision": "be0fa8c0694cedbf088c41a3e4e147009189c899",
   "command": "pnpm network-observer:local-anvil-repro",
   "sourceArtifacts": {
     "runner": {
@@ -30,7 +30,7 @@
     },
     "replicaComparator": {
       "path": "scripts/compare-observer-replicas.mjs",
-      "sha256": "18f88154e3e90fc994b2c86169d8414d4ee44c633b9aaacc8800a2023223a658"
+      "sha256": "427c19004ea1106be9c36e5f94c661e93a1e4c14f7164a5f08e11f57d6f39c5d"
     },
     "replicaSyncRunner": {
       "path": "scripts/sync-observer-replicas.mjs",
@@ -49,7 +49,7 @@
       "hash": "0x18550354d87d38691df1693cb347f8d15beccd316a5d4decdda03aaed1bea7a3"
     },
     "eventCount": 2,
-    "observerStateRoot": "sha256:a752b9c3f83f355fe9dedbc465f732ceec55246bbda6e0af2e55373464e7c0be",
+    "observerStateRoot": "sha256:bec5d01b44cb0399f65d1eafcca0fee7161a9b9bc3724890f2a8b954f45ccb8b",
     "rootAgreement": true,
     "headerHashVerification": true,
     "transactionsTrieRootVerification": true,
