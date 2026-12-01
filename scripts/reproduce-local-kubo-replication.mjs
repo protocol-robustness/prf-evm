@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verifyArtifactCar } from './artifact-car.mjs';
+import { verifyArtifactManifest } from './artifact-manifest.mjs';
+
+const rootDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const ipfs = process.env.IPFS_BIN || 'ipfs';
+const carPath = join(rootDir, 'test/fixtures/prf-artifact-dag-pb-v1.car');
+const manifestPath = join(rootDir, 'test/fixtures/prf-artifact-dag-pb-v1.json');
+
+function runIpfs(repo, args, { binary = false } = {}) {
+  const result = spawnSync(ipfs, args, {
+    cwd: rootDir,
+    env: { ...process.env, ...(repo ? { IPFS_PATH: repo } : {}) },
+    encoding: binary ? null : 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error) throw new Error(`could not start ${ipfs}: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`${ipfs} ${args.join(' ')} failed (exit ${result.status})\n${result.stderr?.toString() ?? ''}`);
+  return result.stdout;
+}
+
+async function freePort() {
+  const server = createServer();
+  await new Promise((resolveListen, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address();
+  await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  return port;
+}
+
+function startDaemon(repo) {
+  const child = spawn(ipfs, ['daemon'], {
+    cwd: rootDir,
+    env: { ...process.env, IPFS_PATH: repo },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  const errorOutput = [];
+  child.stderr.on('data', (chunk) => errorOutput.push(chunk));
+  child.failureOutput = errorOutput;
+  return child;
+}
+
+async function waitForApi(apiUrl, child) {
+  const deadline = Date.now() + 20_000;
+  let lastError;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error(`Kubo daemon exited early: ${Buffer.concat(child.failureOutput).toString()}`);
+    try {
+      const response = await fetch(`${apiUrl}/api/v0/id`, { method: 'POST', signal: AbortSignal.timeout(1000) });
+      if (response.ok) return response.json();
+      lastError = new Error(`Kubo API returned HTTP ${response.status}`);
+    } catch (error) { lastError = error; }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
+  }
+  throw new Error(`Kubo API did not become ready: ${lastError?.message ?? 'timeout'}`);
+}
+
+async function stopDaemon(child) {
+  if (child.exitCode !== null) return;
+  const exited = new Promise((resolveExit) => child.once('exit', resolveExit));
+  let timer;
+  child.kill('SIGTERM');
+  try {
+    await Promise.race([exited, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Kubo daemon did not stop after SIGTERM')), 10_000); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function main() {
+  const version = runIpfs('', ['version']).toString().trim();
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  verifyArtifactManifest(manifest, { schema: 'prf/network-bootstrap.v1', artifactManifestRoot: manifest.manifestRoot });
+  const temporaryRoot = await mkdtemp(join(tmpdir(), 'prf-kubo-replication-'));
+  const repos = [join(temporaryRoot, 'node-a'), join(temporaryRoot, 'node-b')];
+  const ports = [];
+  const selectedPorts = new Set();
+  const allocatePort = async () => {
+    let port;
+    do { port = await freePort(); } while (selectedPorts.has(port));
+    selectedPorts.add(port);
+    return port;
+  };
+  for (let index = 0; index < repos.length; index += 1) {
+    ports.push({ api: await allocatePort(), gateway: await allocatePort(), swarm: await allocatePort() });
+  }
+  const daemons = [];
+  try {
+    for (const [index, repo] of repos.entries()) {
+      runIpfs(repo, ['init', '--empty-repo']);
+      runIpfs(repo, ['config', 'Addresses.API', `/ip4/127.0.0.1/tcp/${ports[index].api}`]);
+      runIpfs(repo, ['config', 'Addresses.Gateway', `/ip4/127.0.0.1/tcp/${ports[index].gateway}`]);
+      runIpfs(repo, ['config', '--json', 'Addresses.Swarm', JSON.stringify([`/ip4/127.0.0.1/tcp/${ports[index].swarm}`])]);
+      runIpfs(repo, ['bootstrap', 'rm', '--all']);
+    }
+    const apiUrls = ports.map(({ api }) => `http://127.0.0.1:${api}`);
+    for (const repo of repos) daemons.push(startDaemon(repo));
+    const nodes = await Promise.all(apiUrls.map((url, index) => waitForApi(url, daemons[index])));
+    runIpfs(repos[0], ['dag', 'import', carPath]);
+    const peerAddress = `/ip4/127.0.0.1/tcp/${ports[0].swarm}/p2p/${nodes[0].ID}`;
+    runIpfs(repos[1], ['swarm', 'connect', peerAddress]);
+    runIpfs(repos[1], ['pin', 'add', manifest.artifacts[0].cid, '--progress=false']);
+    await stopDaemon(daemons[0]);
+    const replicatedCar = runIpfs(repos[1], ['dag', 'export', manifest.artifacts[0].cid, '--progress=false'], { binary: true });
+    const verified = verifyArtifactCar({ carBytes: replicatedCar, artifacts: manifest.artifacts });
+    if (!verified.verified) throw new Error('replicated DAG CAR failed artifact verification');
+    process.stdout.write(`${JSON.stringify({
+      schema: 'prf/local-kubo-replication-reproduction.v1',
+      kuboVersion: version,
+      nodeProcesses: 2,
+      separateRepositoryPaths: true,
+      firstNodeStoppedBeforeSecondExport: true,
+      artifactManifestRoot: manifest.manifestRoot,
+      rootCids: verified.rootCids,
+      verifiedBlocks: verified.blockCount,
+      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline',
+      limitation: 'two Kubo processes use independent local repositories on one host; this does not prove independent operators, production storage, retention, signed node identities, or deployment availability',
+    }, null, 2)}\n`);
+  } finally {
+    for (const child of daemons) await stopDaemon(child).catch(() => child.kill('SIGKILL'));
+    await rm(temporaryRoot, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => { console.error(error.message); process.exitCode = 1; });

@@ -23,6 +23,7 @@
     "bounded-profile:validate": "node scripts/bounded-successor-profile.mjs validate",
     "availability:test": "node --test scripts/test-artifact-retrieval-receipt.mjs scripts/test-artifact-manifest.mjs scripts/test-artifact-car.mjs",
     "availability:verify-car": "node scripts/artifact-car.mjs",
+    "availability:local-kubo-repro": "node scripts/reproduce-local-kubo-replication.mjs",
     "network-observer:test": "node --test scripts/test-network-observer.mjs scripts/test-network-observer-api.mjs scripts/test-network-operation-replay.mjs scripts/test-network-registry-replay.mjs scripts/test-network-observer-replicas.mjs scripts/test-sync-observer-replicas.mjs",
     "network-observer:sync-replicas": "node scripts/sync-observer-replicas.mjs",
     "network-checkpoint:test": "node --test scripts/test-network-checkpoint-verify.mjs scripts/test-network-checkpoint-replay.mjs",
