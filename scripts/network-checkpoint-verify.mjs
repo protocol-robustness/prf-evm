@@ -47,6 +47,15 @@ function typedFrontier(roots) {
   ]);
 }
 
+export function computeFrontierManifestRoot(roots) {
+  if (!Array.isArray(roots)) throw new Error('frontierRoots must be an array');
+  const normalized = roots.map((root) => normalizeRoot(root, 'frontier root'));
+  for (let i = 1; i < normalized.length; i += 1) {
+    if (normalized[i - 1] >= normalized[i]) throw new Error('frontierRoots must be strictly sorted and unique');
+  }
+  return `0x${createHash('sha256').update(typedFrontier(normalized)).digest('hex')}`;
+}
+
 function normalizeRoot(value, name, { allowZero = false } = {}) {
   if (typeof value !== 'string' || !ROOT.test(value)) throw new Error(`invalid ${name}`);
   const normalized = value.toLowerCase();

@@ -65,6 +65,15 @@ non-canonical frontier order, invalid sequence/predecessor shape, malformed
 roots, and a body that does not match the expected root. Run its focused checks
 with `pnpm network-checkpoint:test`.
 
-This verifies only the body-to-root binding. It does not authenticate the RPC,
-reconstruct the finalized EVM event range, check certificate signatures or
-historical signer eligibility, or prove the event manifest and DAG state.
+`scripts/network-checkpoint-replay.mjs` exports
+`replayCheckpointCertificates`. Given ordered `CheckpointCertified` fields,
+the matching full bodies loaded from `checkpoint(root)`, and a trusted starting
+root/sequence, it checks every event field against the body, verifies the body
+root, and requires an uninterrupted predecessor/sequence chain. Fork selection
+and conflict resolution must be handled explicitly; this replay rejects a
+branch that does not extend its current head.
+
+These tools verify body-to-root and event/body/chain consistency only. They do
+not authenticate the RPC, reconstruct the complete finalized EVM event range,
+check certificate signatures or historical signer eligibility, or prove the
+event manifest and DAG state.
