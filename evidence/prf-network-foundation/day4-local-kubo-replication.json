@@ -1,12 +1,12 @@
 {
   "schema": "prf/network-foundation-local-kubo-evidence.v1",
   "scope": "same-host local process reproduction",
-  "sourceRevision": "533fd2b633438d4f07f168f36f13b6d30aa0ed0e",
+  "sourceRevision": "6bb3cd4693171a306fc28f790eb04d17f45e1141",
   "command": "pnpm availability:local-kubo-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-kubo-replication.mjs",
-      "sha256": "18fe5e4ad490f63916c0165b3f515ee3ed7ca1b8b8e65b1afec8c180780787a8"
+      "sha256": "d28cd574888206c713deff516481bd50cf8a7f5772fcc245043c31e5074c8098"
     },
     "car": {
       "path": "test/fixtures/prf-artifact-dag-pb-v1.car",
@@ -33,7 +33,11 @@
     "replicaStoppedBeforeSecondFreshClientFetch": true,
     "freshClients": 2,
     "replicaBServedWithOriginOffline": true,
-    "originServedWithReplicaOffline": true
+    "originServedWithReplicaOffline": true,
+    "freshClientIdentities": [
+      "12D3KooWL7Rx8JE7h8zi7gjkPPBZaqhpyh3rnVBkHY6pTL2VigT1",
+      "12D3KooWJF8UQGhExxydVEkdUB8cVauQiYfPLEAB1nButEdPQQkU"
+    ]
   },
   "limitations": [
     "All four Kubo processes and repositories ran on one host.",
