@@ -84,7 +84,12 @@ export function bindArtifactManifestVerifier(loadTrustedBootstrap) {
     const bootstrap = await loadTrustedBootstrap(bootstrapRoot);
     if (!bootstrap || computeNetworkBootstrapRoot(bootstrap) !== bootstrapRoot) return false;
     try {
-      verifyArtifactManifest(manifest, bootstrap);
+      const body = manifest?.manifest ?? manifest;
+      const verified = verifyArtifactManifest(body, bootstrap);
+      if (manifest?.manifest != null) {
+        if (manifest.manifestRoot !== verified.manifestRoot) return false;
+        if (!Array.isArray(manifest.artifactRoots) || [...manifest.artifactRoots].sort().join('|') !== [...verified.artifactRoots].sort().join('|')) return false;
+      }
       return true;
     } catch {
       return false;

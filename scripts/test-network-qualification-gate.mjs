@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { qualifyNetworkPilot, QUALIFICATION_FREEZE_ROOT, REQUIRED_NEGATIVE_TESTS } from './network-qualification-gate.mjs';
+import { bindArtifactManifestVerifier, computeNetworkBootstrapRoot, createArtifactManifest } from './artifact-manifest.mjs';
+import { createHash } from 'node:crypto';
 
 const root = (n) => `sha256:${n.toString(16).padStart(64, '0')}`;
 const hex = (char) => `0x${char.repeat(64)}`;
@@ -84,6 +86,54 @@ test('qualification requires every artifact to be retrieved from two distinct re
   unlisted.artifactRetrievals[1].artifactRoot = root(99);
   await assert.rejects(qualifyNetworkPilot(unlisted, verifiers), /outside the pinned manifest/);
   await assert.rejects(qualifyNetworkPilot(bundle(), { ...verifiers, verifyArtifactManifest: async () => false }), /artifact manifest is not complete and pinned/);
+});
+
+test('qualification accepts only a complete manifest bound by the exact trusted bootstrap', async () => {
+  const bytes = Buffer.from('qualification artifact');
+  const digest = createHash('sha256').update(bytes).digest();
+  const varint = (number) => {
+    const out = [];
+    while (number >= 128) { out.push((number & 0x7f) | 0x80); number >>>= 7; }
+    out.push(number);
+    return out;
+  };
+  const base32 = (value) => {
+    const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+    let bits = 0; let accumulator = 0; let encoded = 'b';
+    for (const byte of value) {
+      accumulator = (accumulator << 8) | byte; bits += 8;
+      while (bits >= 5) { bits -= 5; encoded += alphabet[(accumulator >> bits) & 31]; }
+    }
+    if (bits > 0) encoded += alphabet[(accumulator << (5 - bits)) & 31];
+    return encoded;
+  };
+  const artifactRoot = `sha256:${digest.toString('hex')}`;
+  const manifest = createArtifactManifest([{
+    artifactRoot,
+    cid: base32(Buffer.from([...varint(1), ...varint(0x55), ...varint(0x12), ...varint(32), ...digest])),
+    byteLength: bytes.length,
+    byteDigest: digest.toString('hex'),
+  }]);
+  const bootstrap = { schema: 'prf/network-bootstrap.v1', artifactManifestRoot: manifest.manifestRoot };
+  const bootstrapRoot = computeNetworkBootstrapRoot(bootstrap);
+  const input = bundle();
+  input.bootstrapRoot = bootstrapRoot;
+  input.artifactManifest = {
+    manifestRoot: manifest.manifestRoot,
+    artifactRoots: manifest.artifacts.map(({ artifactRoot: root }) => root),
+    manifest,
+  };
+  input.artifactRetrievals = input.artifactRetrievals.map((retrieval) => ({ ...retrieval, artifactRoot }));
+  const trustedVerifier = {
+    ...verifiers,
+    verifyArtifactManifest: bindArtifactManifestVerifier(async (requestedRoot) => requestedRoot === bootstrapRoot ? bootstrap : null),
+  };
+  const receipt = await qualifyNetworkPilot(input, trustedVerifier);
+  assert.equal(receipt.artifactManifestRoot, manifest.manifestRoot);
+
+  const altered = structuredClone(input);
+  altered.artifactManifest.manifest.artifacts[0].byteLength += 1;
+  await assert.rejects(qualifyNetworkPilot(altered, trustedVerifier), /artifact manifest is not complete and pinned/);
 });
 
 test('qualification fails when independent review is not actually independent or valid', async () => {
