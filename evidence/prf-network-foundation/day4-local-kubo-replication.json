@@ -1,12 +1,12 @@
 {
   "schema": "prf/network-foundation-local-kubo-evidence.v1",
   "scope": "same-host local process reproduction",
-  "sourceRevision": "5916e86862055d626fb3d411deb3c387eb8509e7",
+  "sourceRevision": "167bbf178118dd97aab1cf7d302c3c63f224ab43",
   "command": "pnpm availability:local-kubo-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-kubo-replication.mjs",
-      "sha256": "10f01a521d255bf672b293faa53dfa22ad7a8068b42297dadda5c28002532d20"
+      "sha256": "f165bbd30e312b66e6eb30ec0b5d912eb686304f08b6671c165ad743feb6599b"
     },
     "car": {
       "path": "test/fixtures/prf-artifact-dag-pb-v1.car",
@@ -28,7 +28,8 @@
     ],
     "verifiedBlocks": 3,
     "tamperRejected": true,
-    "result": "Complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline; a tampered exported block was rejected."
+    "result": "Complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline; tampered bytes and a missing block section were rejected.",
+    "missingBlockRejected": true
   },
   "limitations": [
     "Both Kubo processes and repositories ran on one host.",
