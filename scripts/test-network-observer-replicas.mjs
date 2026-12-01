@@ -56,6 +56,16 @@ test('matching distinct replicas produce a deterministic shared cursor and histo
     replica('source-b', 'operator-b', { keyFingerprint: 'key-b' }),
   ] });
   assert.deepEqual(pinnedFingerprints.replicas.map(({ keyFingerprint }) => keyFingerprint), ['key-a', 'key-b']);
+  const reorderedSources = compareObserverReplicas({ bootstrap, replicas: [
+    replica('source-b', 'operator-b', { keyFingerprint: 'key-b' }),
+    replica('source-a', 'operator-a', { keyFingerprint: 'key-a' }),
+  ] });
+  assert.equal(reorderedSources.stateRoot, pinnedFingerprints.stateRoot);
+  const substitutedKey = compareObserverReplicas({ bootstrap, replicas: [
+    replica('source-a', 'operator-a', { keyFingerprint: 'key-x' }),
+    replica('source-b', 'operator-b', { keyFingerprint: 'key-y' }),
+  ] });
+  assert.notEqual(substitutedKey.stateRoot, pinnedFingerprints.stateRoot);
 });
 
 test('replica comparison rejects a shared operator group, different cursor, or foreign bootstrap', () => {

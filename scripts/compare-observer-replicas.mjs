@@ -61,12 +61,16 @@ export function compareObserverReplicas({ bootstrap, replicas }) {
       throw new Error('observer replicas disagree on finalized cursor or ordered event history');
     }
   }
+  const sourceBindings = normalized.map(({ identity, keyFingerprint, independenceGroup }) => ({
+    identity, keyFingerprint, independenceGroup,
+  })).sort((a, b) => a.identity.localeCompare(b.identity));
   const stateRoot = hash('prf/network-observer-replica-state.v1\n' + canonicalJson({
     bootstrapFingerprint: fingerprint,
     chainId: String(bootstrap.chainId),
     genesisBlockHash: bootstrap.genesisBlockHash.toLowerCase(),
     cursor: shared.cursor,
     logs: shared.logs,
+    sourceBindings,
   }));
   return {
     schema: 'prf/network-observer-replica-comparison.v1',
