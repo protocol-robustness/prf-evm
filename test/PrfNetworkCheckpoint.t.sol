@@ -63,6 +63,21 @@ contract PrfNetworkCheckpointTest is Test {
     bytes32 private constant POLICY = keccak256("checkpoint-policy");
     bytes32 private constant MEMBERSHIP = keccak256("checkpoint-membership");
 
+    event CheckpointCertified(
+        bytes32 indexed checkpointRoot,
+        bytes32 indexed predecessorRoot,
+        uint64 indexed sequence,
+        uint64 epoch,
+        bytes32 eventManifestRoot,
+        uint64 eventCount,
+        bytes32 dagStateRoot,
+        bytes32 frontierManifestRoot,
+        bytes32 policyRoot,
+        bytes32 membershipRoot,
+        bytes32 resultingPolicyRoot,
+        bytes32 resultingMembershipRoot
+    );
+
     MockCheckpointAuthority private authority;
     PrfNetworkCheckpoint private checkpoints;
 
@@ -170,6 +185,22 @@ contract PrfNetworkCheckpointTest is Test {
 
     function testCertifiedCheckpointExtendsPinnedGenesisAndPersistsEndorsements() public {
         IPrfNetworkCheckpoint.Checkpoint memory cp = _candidate(1, INITIAL_CHECKPOINT, keccak256("state-1"));
+        bytes32 expectedRoot = checkpoints.computeCheckpointRoot(cp);
+        vm.expectEmit(true, true, true, false, address(checkpoints));
+        emit CheckpointCertified(
+            expectedRoot,
+            cp.predecessorRoot,
+            cp.sequence,
+            cp.epoch,
+            cp.eventManifestRoot,
+            cp.eventCount,
+            cp.dagStateRoot,
+            bytes32(0),
+            cp.policyRoot,
+            cp.membershipRoot,
+            cp.resultingPolicyRoot,
+            cp.resultingMembershipRoot
+        );
         bytes32 root = checkpoints.propose(cp, _twoSignatures(cp));
         assertEq(checkpoints.computeCheckpointRoot(cp), root);
         assertTrue(checkpoints.signerEndorsement(root, vm.addr(KEY_A)));
