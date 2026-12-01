@@ -112,7 +112,7 @@ async function main() {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   verifyArtifactManifest(manifest, { schema: 'prf/network-bootstrap.v1', artifactManifestRoot: manifest.manifestRoot });
   const temporaryRoot = await mkdtemp(join(tmpdir(), 'prf-kubo-replication-'));
-  const repos = [join(temporaryRoot, 'node-a'), join(temporaryRoot, 'node-b')];
+  const repos = [join(temporaryRoot, 'node-a'), join(temporaryRoot, 'node-b'), join(temporaryRoot, 'fresh-client')];
   const ports = [];
   const selectedPorts = new Set();
   const allocatePort = async () => {
@@ -134,14 +134,20 @@ async function main() {
       runIpfs(repo, ['bootstrap', 'rm', '--all']);
     }
     const apiUrls = ports.map(({ api }) => `http://127.0.0.1:${api}`);
-    for (const repo of repos) daemons.push(startDaemon(repo));
-    const nodes = await Promise.all(apiUrls.map((url, index) => waitForApi(url, daemons[index])));
+    for (const repo of repos.slice(0, 2)) daemons.push(startDaemon(repo));
+    const nodes = await Promise.all(apiUrls.slice(0, 2).map((url, index) => waitForApi(url, daemons[index])));
     runIpfs(repos[0], ['dag', 'import', carPath]);
     const peerAddress = `/ip4/127.0.0.1/tcp/${ports[0].swarm}/p2p/${nodes[0].ID}`;
     runIpfs(repos[1], ['swarm', 'connect', peerAddress]);
     runIpfs(repos[1], ['pin', 'add', manifest.artifacts[0].cid, '--progress=false']);
     await stopDaemon(daemons[0]);
-    const replicatedCar = runIpfs(repos[1], ['dag', 'export', manifest.artifacts[0].cid, '--progress=false'], { binary: true });
+    const freshClient = startDaemon(repos[2]);
+    daemons.push(freshClient);
+    const freshClientNode = await waitForApi(apiUrls[2], freshClient);
+    const replicaAddress = `/ip4/127.0.0.1/tcp/${ports[1].swarm}/p2p/${nodes[1].ID}`;
+    runIpfs(repos[2], ['swarm', 'connect', replicaAddress]);
+    runIpfs(repos[2], ['pin', 'add', manifest.artifacts[0].cid, '--progress=false']);
+    const replicatedCar = runIpfs(repos[2], ['dag', 'export', manifest.artifacts[0].cid, '--progress=false'], { binary: true });
     const verified = verifyArtifactCar({ carBytes: replicatedCar, artifacts: manifest.artifacts });
     if (!verified.verified) throw new Error('replicated DAG CAR failed artifact verification');
     const tamperedCar = Buffer.from(replicatedCar);
@@ -165,16 +171,18 @@ async function main() {
     process.stdout.write(`${JSON.stringify({
       schema: 'prf/local-kubo-replication-reproduction.v1',
       kuboVersion: version,
-      nodeProcesses: 2,
+      nodeProcesses: 3,
       separateRepositoryPaths: true,
-      firstNodeStoppedBeforeSecondExport: true,
+      originNodeStoppedBeforeFreshClientFetch: true,
+      freshClientRepository: repos[2],
+      freshClientIdentity: freshClientNode.ID,
       artifactManifestRoot: manifest.manifestRoot,
       rootCids: verified.rootCids,
       verifiedBlocks: verified.blockCount,
       tamperRejected,
       missingBlockRejected,
-      result: 'complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline; tampered and missing-block exports were rejected',
-      limitation: 'two Kubo processes use independent local repositories on one host; this does not prove independent operators, production storage, retention, signed node identities, or deployment availability',
+      result: 'node B fetched and pinned the CAR closure over local Bitswap; after node A stopped, a fresh third Kubo repository fetched from node B, pinned the closure, and exported a verified CAR; tampered and missing-block exports were rejected',
+      limitation: 'three Kubo processes use independent local repositories on one host; this does not prove independent operators, production storage, retention, signed node identities, or deployment availability',
     }, null, 2)}\n`);
   } finally {
     for (const child of daemons) await stopDaemon(child).catch(() => child.kill('SIGKILL'));
