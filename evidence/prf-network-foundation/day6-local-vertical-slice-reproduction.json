@@ -1,7 +1,7 @@
 {
   "schema": "prf/network-foundation-local-vertical-slice-evidence.v1",
   "scope": "two isolated local Forge EVM executions",
-  "sourceRevision": "a03da5aabe0bc8573da9ca331e19a599f1101c6c",
+  "sourceRevision": "1526b62110d229e634d6ae1eb04db22cb353ffce",
   "command": "pnpm network-vertical-slice:repro",
   "sourceArtifacts": {
     "runner": {
@@ -10,11 +10,11 @@
     },
     "foundryScenario": {
       "path": "test/PrfNetworkVerticalSlice.t.sol",
-      "sha256": "19f646b32be925e13932c7306f14bb3c7e734e270d35f78c981fa4a6507060aa"
+      "sha256": "47324fc92a2bffebe1e3de93960b9a57f35bfe8d346c2f82799def7f6e19b844"
     },
     "packageManifest": {
       "path": "package.json",
-      "sha256": "6bce95b68448887d0ff507e8e97dd99cf8fabac2a0f5df89d5d9b015f71f079b"
+      "sha256": "a2edd0625f6960d6adac1ae889baa8529f707f9cf7099e059a9dc392cbb143e8"
     }
   },
   "runs": [
@@ -46,9 +46,13 @@
     "oldAcceptedOperationRemainsReadable": true,
     "newSubmissionAgainstSupersededV1Rejected": true
   },
+  "syntheticProofCheck": {
+    "alteredProofRejected": true,
+    "method": "deterministic digest over verifier key and public values; not a cryptographic SP1 proof"
+  },
   "limitations": [
     "Forge processes create isolated local EVM executions, not independently operated network nodes.",
-    "The scenario uses a no-op SP1 verifier, policy and checkpoint-authority mocks, synthetic event/state roots, and one-member checkpoint authority.",
+    "The synthetic verifier checks a reproducible digest, not an SP1 proof; policy and checkpoint-authority mocks, synthetic event/state roots, and one-member checkpoint authority remain.",
     "No researcher ratification, public bootstrap replay, generic applicability artifact, or independent reviewer signature is established."
   ]
 }
