@@ -1,12 +1,12 @@
 {
   "schema": "prf/network-foundation-local-kubo-evidence.v1",
   "scope": "same-host local process reproduction",
-  "sourceRevision": "167bbf178118dd97aab1cf7d302c3c63f224ab43",
+  "sourceRevision": "09f70f9b0861acafd094132d06209cee986f4553",
   "command": "pnpm availability:local-kubo-repro",
   "sourceArtifacts": {
     "runner": {
       "path": "scripts/reproduce-local-kubo-replication.mjs",
-      "sha256": "f165bbd30e312b66e6eb30ec0b5d912eb686304f08b6671c165ad743feb6599b"
+      "sha256": "6b47602734e8fb1f3ada57a02d137a1ce77dfe44a973cfc1ec9544dedf148557"
     },
     "car": {
       "path": "test/fixtures/prf-artifact-dag-pb-v1.car",
@@ -19,20 +19,20 @@
   },
   "observation": {
     "kuboVersion": "ipfs version 0.9.0",
-    "nodeProcesses": 2,
+    "nodeProcesses": 3,
     "separateRepositoryPaths": true,
-    "firstNodeStoppedBeforeSecondExport": true,
+    "originNodeStoppedBeforeFreshClientFetch": true,
     "artifactManifestRoot": "sha256:04907c0326e0119e77173eab463f75450e67cb7bc0ec578d82b294820a389937",
     "rootCids": [
       "bafybeifvz53ljctgpc45xvk5ozf4ajc5l7ubao5xpytgq3ws5p3ucsrocy"
     ],
     "verifiedBlocks": 3,
     "tamperRejected": true,
-    "result": "Complete CAR closure fetched over local Bitswap, pinned by node B, then exported and verified while node A was offline; tampered bytes and a missing block section were rejected.",
+    "result": "Node B fetched and pinned the CAR closure over local Bitswap. After node A stopped, a fresh third Kubo repository fetched from node B, pinned the closure, and exported a verified CAR; tampered bytes and a missing block section were rejected.",
     "missingBlockRejected": true
   },
   "limitations": [
-    "Both Kubo processes and repositories ran on one host.",
+    "All three Kubo processes and repositories ran on one host.",
     "This does not establish independent operators, production storage, retention, signed node identities, or deployed availability.",
     "The CAR verifier checks raw and dag-pb block closure; it does not decode UnixFS file semantics."
   ]
