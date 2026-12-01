@@ -35,6 +35,11 @@ independence, policy authorization, or availability. No candidate or public boot
 because there is no approved Base Sepolia deployment or authorized set of
 operator inputs.
 
+The separately supplied primary preflight RPC URL must also be credential-free
+HTTPS; HTTP, URL user/password, query strings, and fragments are rejected
+before any request. This protects the bootstrap preflight transport but does not
+authenticate endpoint ownership or independence.
+
 The candidate and generated `prf/network-bootstrap.v1` pin the complete
 `artifactManifestRoot`. It commits to `prf/artifact-manifest.v1`, whose
 canonical sorted entries bind each raw CIDv1 block CID, byte length, and
