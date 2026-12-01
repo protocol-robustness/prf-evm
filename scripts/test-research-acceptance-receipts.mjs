@@ -175,4 +175,12 @@ test('structured negative policy and head-observation verifier results fail clos
       checkpointRoot: observation.checkpointRoot,
     }),
   }), /assessment policy verifier rejected/);
+  await assert.rejects(buildApplicabilityAssessment({
+    ...base,
+    outcome: 'invalidated',
+    dependencyChangeRoots: [root(76)],
+  }, {
+    verifyAssessmentPolicy: async () => true,
+    verifyHeadObservation: async () => ({ valid: false }),
+  }), /head observation verifier rejected/);
 });

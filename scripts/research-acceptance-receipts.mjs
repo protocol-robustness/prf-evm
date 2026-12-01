@@ -135,29 +135,34 @@ export async function buildApplicabilityAssessment(input, { verifyAssessmentPoli
   const asOfCheckpointRoot = input.asOfCheckpointRoot == null ? null : requireRoot(input.asOfCheckpointRoot, 'asOfCheckpointRoot');
   if (input.outcome === 'current-observed' && input.currentPolicyRoot !== assessmentPolicyRoot) throw new Error('current-observed cannot be claimed under a stale or unknown assessment policy');
   const observations = input.headObservations ?? [];
+  if (!Array.isArray(observations)) throw new Error('headObservations must be an array');
   if (input.outcome === 'current-observed') {
     if (!asOfCheckpointRoot || observations.length < 2) throw new Error('current-observed requires a checkpoint and two head observations');
-    const sources = new Set();
-    const independenceGroups = new Set();
-    const observationRoots = new Set();
-    for (const observation of observations) {
-      const observationRoot = requireRoot(observation.root, 'headObservation.root');
-      if (observationRoots.has(observationRoot)) throw new Error('duplicate head-observation receipt');
-      observationRoots.add(observationRoot);
-      if (!observation.sourceIdentity || !observation.independenceGroup || observation.checkpointRoot !== asOfCheckpointRoot) throw new Error('head observations must identify independent sources reporting the assessed checkpoint');
-      const verified = await verifyHeadObservation(observationRoot, observation);
-      if (verified === null || typeof verified !== 'object' || verified.valid !== true) {
-        throw new Error('head observation verifier rejected a receipt');
-      }
-      if (
-        verified.sourceIdentity !== observation.sourceIdentity
-          || verified.independenceGroup !== observation.independenceGroup
-          || verified.checkpointRoot !== asOfCheckpointRoot
-      ) throw new Error('head observation verifier binding differs from the receipt identity, group, or checkpoint');
-      sources.add(verified.sourceIdentity);
-      independenceGroups.add(verified.independenceGroup);
+  }
+  const sources = new Set();
+  const independenceGroups = new Set();
+  const observationRoots = new Set();
+  for (const observation of observations) {
+    const observationRoot = requireRoot(observation.root, 'headObservation.root');
+    if (observationRoots.has(observationRoot)) throw new Error('duplicate head-observation receipt');
+    observationRoots.add(observationRoot);
+    if (!asOfCheckpointRoot || !observation.sourceIdentity || !observation.independenceGroup || observation.checkpointRoot !== asOfCheckpointRoot) {
+      throw new Error('head observations must identify independent sources reporting the assessed checkpoint');
     }
-    if (sources.size < 2 || independenceGroups.size < 2) throw new Error('current-observed requires two distinct configured independence groups');
+    const verified = await verifyHeadObservation(observationRoot, observation);
+    if (verified === null || typeof verified !== 'object' || verified.valid !== true) {
+      throw new Error('head observation verifier rejected a receipt');
+    }
+    if (
+      verified.sourceIdentity !== observation.sourceIdentity
+        || verified.independenceGroup !== observation.independenceGroup
+        || verified.checkpointRoot !== asOfCheckpointRoot
+    ) throw new Error('head observation verifier binding differs from the receipt identity, group, or checkpoint');
+    sources.add(verified.sourceIdentity);
+    independenceGroups.add(verified.independenceGroup);
+  }
+  if (input.outcome === 'current-observed' && (sources.size < 2 || independenceGroups.size < 2)) {
+    throw new Error('current-observed requires two distinct configured independence groups');
   }
   if (!verifierAccepted(await verifyAssessmentPolicy(input))) throw new Error('assessment policy verifier rejected the applicability outcome');
 
