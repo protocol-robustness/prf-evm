@@ -137,8 +137,9 @@ test('current applicability requires two verifier-approved independent source gr
       { root: root(67), sourceIdentity: 'b', independenceGroup: 'operator-b', checkpointRoot: root(65) },
     ],
   };
-  const verifyObservation = async (_root, observation) => ({
+  const verifyObservation = async (receiptRoot, observation) => ({
     valid: true,
+    receiptRoot,
     sourceIdentity: observation.sourceIdentity,
     independenceGroup: observation.independenceGroup,
     checkpointRoot: observation.checkpointRoot,
@@ -155,16 +156,27 @@ test('current applicability requires two verifier-approved independent source gr
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => true,
     verifyHeadObservation: async () => ({ valid: true }),
-  }), /binding differs from the receipt identity/);
+  }), /binding differs from the receipt root, identity/);
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => true,
-    verifyHeadObservation: async (_root, observation) => ({
+    verifyHeadObservation: async (receiptRoot, observation) => ({
       valid: true,
+      receiptRoot,
       sourceIdentity: observation.sourceIdentity,
       independenceGroup: 'one-shared-group',
       checkpointRoot: observation.checkpointRoot,
     }),
-  }), /binding differs from the receipt identity/);
+  }), /binding differs from the receipt root, identity/);
+  await assert.rejects(buildApplicabilityAssessment(base, {
+    verifyAssessmentPolicy: async () => true,
+    verifyHeadObservation: async (_receiptRoot, observation) => ({
+      valid: true,
+      receiptRoot: root(999),
+      sourceIdentity: observation.sourceIdentity,
+      independenceGroup: observation.independenceGroup,
+      checkpointRoot: observation.checkpointRoot,
+    }),
+  }), /binding differs from the receipt root/);
 });
 
 test('structured negative policy and head-observation verifier results fail closed', async () => {
@@ -182,8 +194,9 @@ test('structured negative policy and head-observation verifier results fail clos
   }), /head observation verifier rejected/);
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => ({ valid: false }),
-    verifyHeadObservation: async (_root, observation) => ({
+    verifyHeadObservation: async (receiptRoot, observation) => ({
       valid: true,
+      receiptRoot,
       sourceIdentity: observation.sourceIdentity,
       independenceGroup: observation.independenceGroup,
       checkpointRoot: observation.checkpointRoot,
@@ -191,8 +204,9 @@ test('structured negative policy and head-observation verifier results fail clos
   }), /assessment policy verifier rejected/);
   await assert.rejects(buildApplicabilityAssessment(base, {
     verifyAssessmentPolicy: async () => ({ accepted: false }),
-    verifyHeadObservation: async (_root, observation) => ({
+    verifyHeadObservation: async (receiptRoot, observation) => ({
       valid: true,
+      receiptRoot,
       sourceIdentity: observation.sourceIdentity,
       independenceGroup: observation.independenceGroup,
       checkpointRoot: observation.checkpointRoot,
@@ -219,12 +233,14 @@ test('applicability recovery verifies predecessor and evidence bindings before r
       { root: root(97), sourceIdentity: 'source-b', independenceGroup: 'operator-b', checkpointRoot: root(95) },
     ],
   };
-  const verifyObservation = async (_root, observation) => ({
+  const verifyObservation = async (receiptRoot, observation) => ({
     valid: true, sourceIdentity: observation.sourceIdentity,
+    receiptRoot,
     independenceGroup: observation.independenceGroup, checkpointRoot: observation.checkpointRoot,
   });
   const verifyPredecessorAssessment = async (assessmentRoot) => ({
-    valid: true, assessmentRoot, subjectRoot: base.subjectRoot, outcome: 'invalidated',
+    valid: true, assessmentRoot, subjectRoot: base.subjectRoot,
+    assessmentPolicyRoot: base.assessmentPolicyRoot, outcome: 'invalidated',
   });
   const verifyRecoveryEvidence = async (receiptRoot, context) => ({ valid: true, receiptRoot, ...context });
   const options = { verifyAssessmentPolicy: async () => true, verifyHeadObservation: verifyObservation };
@@ -242,7 +258,28 @@ test('applicability recovery verifies predecessor and evidence bindings before r
   }, {
     ...options,
     verifyPredecessorAssessment: async (assessmentRoot) => ({
-      valid: true, assessmentRoot, subjectRoot: root(999), outcome: 'invalidated',
+      valid: true, assessmentRoot, subjectRoot: root(999),
+      assessmentPolicyRoot: base.assessmentPolicyRoot, outcome: 'invalidated',
+    }),
+    verifyRecoveryEvidence,
+  }), /predecessor assessment verifier binding/);
+  await assert.rejects(buildApplicabilityAssessment({
+    ...base, predecessorAssessmentRoot: predecessorRoot, recoveryEvidenceRoots: [recoveryRoot],
+  }, {
+    ...options,
+    verifyPredecessorAssessment: async (assessmentRoot) => ({
+      valid: true, assessmentRoot, subjectRoot: base.subjectRoot,
+      assessmentPolicyRoot: root(999), outcome: 'historical-valid',
+    }),
+    verifyRecoveryEvidence,
+  }), /predecessor assessment verifier binding/);
+  await assert.rejects(buildApplicabilityAssessment({
+    ...base, predecessorAssessmentRoot: predecessorRoot, recoveryEvidenceRoots: [recoveryRoot],
+  }, {
+    ...options,
+    verifyPredecessorAssessment: async (assessmentRoot) => ({
+      valid: true, assessmentRoot, subjectRoot: base.subjectRoot,
+      assessmentPolicyRoot: base.assessmentPolicyRoot, outcome: 'unknown',
     }),
     verifyRecoveryEvidence,
   }), /predecessor assessment verifier binding/);

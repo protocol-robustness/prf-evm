@@ -152,8 +152,11 @@ export async function buildApplicabilityAssessment(input, {
     if (predecessorAssessment === null || typeof predecessorAssessment !== 'object' || predecessorAssessment.valid !== true) {
       throw new Error('predecessor assessment verifier rejected the assessment');
     }
-    if (predecessorAssessment.assessmentRoot !== input.predecessorAssessmentRoot || predecessorAssessment.subjectRoot !== subjectRoot) {
-      throw new Error('predecessor assessment verifier binding differs from the predecessor root or subject');
+    if (predecessorAssessment.assessmentRoot !== input.predecessorAssessmentRoot
+      || predecessorAssessment.subjectRoot !== subjectRoot
+      || predecessorAssessment.assessmentPolicyRoot !== assessmentPolicyRoot
+      || !['historical-valid', 'current-observed', 'requires-requalification', 'invalidated', 'stale-or-unknown', 'conflicting'].includes(predecessorAssessment.outcome)) {
+      throw new Error('predecessor assessment verifier binding differs from the predecessor root, subject, policy, or outcome');
     }
     if (input.outcome === 'current-observed'
       && ['invalidated', 'requires-requalification', 'stale-or-unknown', 'conflicting'].includes(predecessorAssessment.outcome)
@@ -203,10 +206,11 @@ export async function buildApplicabilityAssessment(input, {
       throw new Error('head observation verifier rejected a receipt');
     }
     if (
-      verified.sourceIdentity !== observation.sourceIdentity
+      verified.receiptRoot !== observationRoot
+        || verified.sourceIdentity !== observation.sourceIdentity
         || verified.independenceGroup !== observation.independenceGroup
         || verified.checkpointRoot !== asOfCheckpointRoot
-    ) throw new Error('head observation verifier binding differs from the receipt identity, group, or checkpoint');
+    ) throw new Error('head observation verifier binding differs from the receipt root, identity, group, or checkpoint');
     sources.add(verified.sourceIdentity);
     independenceGroups.add(verified.independenceGroup);
   }
