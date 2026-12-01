@@ -84,8 +84,13 @@ impacted/unaffected claims, predecessor assessment, and recovery evidence.
 configured independence groups for the same checkpoint. `invalidated` requires
 observed dependency-change roots. Recovery requires a predecessor and explicit
 recovery-evidence roots; a repair statement alone does not clear invalidation.
-The assessment-policy callback must independently authorize the selected
-outcome and verify recovery evidence. No canonical hash encoding or policy
+The predecessor verifier must bind its exact assessment root, subject, policy
+root, and a recognized predecessor outcome. Recovery evidence must bind its
+exact receipt root, predecessor, subject, and policy. Each head-observation
+verifier result must bind the exact observation receipt root, source identity,
+independence group, and assessed checkpoint. The assessment-policy callback
+must independently authorize the selected outcome and verify recovery evidence.
+No canonical hash encoding or policy
 authority is assigned by this helper; an approved cross-language schema and
 policy root must be published before these draft assessment objects can be
 treated as canonical receipts.
