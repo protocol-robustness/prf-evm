@@ -123,6 +123,18 @@ contract PrfRegistryTest is Test {
         assertEq(registry.canonicalRevision(SCOPE, DEFINITION_ID), bytes32(0));
     }
 
+    function testChangedStoredDefinitionAtExistingRootFailsAsCollision() public {
+        IPrfRegistry.Definition memory first = _definition(OWNER, CONTENT_ROOT_1, POLICY_ROOT_1, bytes32(0), 1);
+        bytes32 root = _publish(first);
+
+        // Simulate corrupted storage after publication; a real SHA-256 collision is not needed to exercise the guard.
+        bytes32 definitionSlot = keccak256(abi.encode(root, uint256(0)));
+        vm.store(address(registry), bytes32(uint256(definitionSlot) + 3), keccak256("corrupted-content-root"));
+
+        vm.expectRevert(abi.encodeWithSelector(IPrfRegistry.DefinitionRootCollision.selector, root));
+        registry.publish(first);
+    }
+
     function testOnlyScopeOwnerCanSelectCanonicalRevision() public {
         IPrfRegistry.Definition memory first = _definition(OWNER, CONTENT_ROOT_1, POLICY_ROOT_1, bytes32(0), 1);
         bytes32 firstRoot = _publish(first);
