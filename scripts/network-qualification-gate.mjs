@@ -141,11 +141,14 @@ export async function qualifyNetworkPilot(bundle, verifiers) {
   }
   if (!Array.isArray(bundle.negativeTests)) throw new Error('mandatory negative-test receipts are required');
   const negativeByName = new Map();
+  const negativeReceiptRoots = new Set();
   for (const item of bundle.negativeTests) {
     if (negativeByName.has(item.name) || !REQUIRED_NEGATIVE_TESTS.includes(item.name)) throw new Error('negative-test names must be known and unique');
     requireRoot(item.receiptRoot, `negativeTests.${item.name}.receiptRoot`);
+    if (negativeReceiptRoots.has(item.receiptRoot)) throw new Error('each mandatory negative test must have a distinct evidence root');
     if (item.result !== 'passed' || !(await verifiers.verifyEvidence(item.receiptRoot, `negative-test:${item.name}`))) throw new Error(`mandatory negative test failed: ${item.name}`);
     negativeByName.set(item.name, item.receiptRoot);
+    negativeReceiptRoots.add(item.receiptRoot);
   }
   const missingTests = REQUIRED_NEGATIVE_TESTS.filter((name) => !negativeByName.has(name));
   if (missingTests.length) throw new Error(`missing mandatory negative tests: ${missingTests.join(', ')}`);

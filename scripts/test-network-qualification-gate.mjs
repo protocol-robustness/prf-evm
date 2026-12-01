@@ -113,6 +113,10 @@ test('qualification fails on missing outage evidence or a mandatory negative tes
   await assert.rejects(qualifyNetworkPilot(onlineOrigin, verifiers), /origin and primary storage offline/);
   const missingNegative = refreshRoot(bundle()); missingNegative.negativeTests.pop(); refreshRoot(missingNegative);
   await assert.rejects(qualifyNetworkPilot(missingNegative, verifiers), /missing mandatory negative tests/);
+  const sharedNegativeEvidence = bundle();
+  sharedNegativeEvidence.negativeTests[1].receiptRoot = sharedNegativeEvidence.negativeTests[0].receiptRoot;
+  refreshRoot(sharedNegativeEvidence);
+  await assert.rejects(qualifyNetworkPilot(sharedNegativeEvidence, verifiers), /distinct evidence root/);
 });
 
 test('qualification requires every artifact to be retrieved from two distinct replicas', async () => {
