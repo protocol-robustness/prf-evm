@@ -314,43 +314,43 @@
   "deployedContractIdentities": {
     "token": {
       "address": "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-      "codeHash": "0x0de6b5040ab75e5c52c16d31e58d7dba86ba0410d88b32735194581bb8d04de6"
+      "codeHash": "0x4dc2b04a8541a4cbf5b00a5483c4f5d0824b48dd618bfc67e56462bdfec3dff6"
     },
     "reserve": {
       "address": "0xD6BbDE9174b1CdAa358d2Cf4D57D1a9F7178FBfF",
-      "codeHash": "0x06191f4744c1c52d0879cf36a79c53d54d3326fe9c3581e20467cba86e8a80e9"
+      "codeHash": "0xb3d2fb6081e2aeadc16d638e2b50e16dbfe26706c8b09c86a9b83d70f60d673a"
     },
     "allocator": {
       "address": "0x03A6a84cD762D9707A21605b548aaaB891562aAb",
-      "codeHash": "0x6bf47ede2f9b76226e67d997e4e38a1af4c2a796f1c0557d72589e2c1c214ee6"
+      "codeHash": "0xfe23ce212c851b0dbedb1ab10328c96394db4f022defd2b6c20e42f07b5266de"
     },
     "preparedController": {
       "address": "0x15cF58144EF33af1e14b5208015d11F9143E27b9",
-      "codeHash": "0x8922634ff0ecc2e1213c766714887e3fd0a9e4a87ffa2b6072863055f4287403"
+      "codeHash": "0x13874dcff57d314ffd2750e35bc0dc3333036ea5cc8b2548b4a8c1deb195e102"
     },
     "assurance": {
       "address": "0x212224D2F2d262cd093eE13240ca4873fcCBbA3C",
-      "codeHash": "0xc98a4d5af8c7d4adac14648ae8597a4ebb8da1763f99598eea4d2006a7dd9153"
+      "codeHash": "0x86a3294f4bcc9635325cd65f3b3180250d4899c9f8cf1a45f530a4fd1842ab3e"
     },
     "ratification": {
       "address": "0x2a07706473244BC757E10F2a9E86fB532828afe3",
-      "codeHash": "0xb01e9a6101eef8b133c1948993011c30ee70de505f22f7fadbe5075a8d062261"
+      "codeHash": "0x4a2dcf0c452f1f59397ea59d986ee14418048765760836717a1e480d2462a368"
     },
     "admission": {
       "address": "0xA4AD4f68d0b91CFD19687c881e50f3A00242828c",
-      "codeHash": "0xaf52343a5bdd5cfa4a90481b0286cd9792ed0fb5906776b1829adb2684298f16"
+      "codeHash": "0x6df0108f0dd2faef354f2543e5053ef9211b715099581e59976d740f00db8b03"
     },
     "registry": {
       "address": "0x5991A2dF15A8F6A256D3Ec51E99254Cd3fb576A9",
-      "codeHash": "0x40068c88ad2dfcd2b91833157ab95a9f2146155f33d6f831712d0c08069f6387"
+      "codeHash": "0x4e4629f46e60d7064a5cfcaf657156d96a5c2b27ad6299f200c7c7c5d91530f9"
     },
     "adapter": {
       "address": "0xF62849F9A0B5Bf2913b396098F7c7019b51A820a",
-      "codeHash": "0x155ea2aacc248a9358702bcc90c6dc1395505064991b282d8135ee1610adf1cb"
+      "codeHash": "0xcf174f80aff3f8c36e3a747a1185846f16ee72afcacce09b7da0c03883538b93"
     },
     "verifier": {
       "address": "0x2e234DAe75C793f67A35089C9d99245E1C58470b",
-      "codeHash": "0xd50f7978fa1b090c48efcacce364a5ff91f4514e5d8886f9533257ba2cf79b4f"
+      "codeHash": "0xc8a5066a0fa18cc0e11170985d504cfd751e74c1b2e8b86638797408c5bd75f7"
     }
   },
   "terminal": "allocator Closed; reserve finalized; protected 10 refunded to recorded Carol address",
