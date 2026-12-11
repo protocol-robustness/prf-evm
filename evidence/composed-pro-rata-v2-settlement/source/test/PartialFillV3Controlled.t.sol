@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 12810)
-Total output lines: 755
-
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.33;
 
@@ -360,7 +357,50 @@ contract PartialFillV3ControlledTest is Test {
     }
     function _withdrawWithRecipient(address caller, uint256 index, uint256 amount, address recipient) private {
         bytes memory claim = index == 0 ? bytes("claim-a") : (index == 1 ? bytes("claim-b") : bytes("claim-c"));
-        bytes32 salt = bytes32(index == 0 ? uint256(0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) : (index == 1 ? uint256(0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…810 tokens truncated…uint256))), '}');
+        bytes32 salt = bytes32(index == 0 ? uint256(0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) : (index == 1 ? uint256(0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) : uint256(0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)));
+        vm.prank(caller);
+        allocator.withdraw(OP, Allocator.EntitlementOpening(index, claim, recipient, amount, salt),
+            _path(_roots(".evm-entitlement-commitments"), index, keccak256("prf.source-bound-entitlement.table-node.v1")), true,
+            _path(_roots(".allocation-claim-leaves"), index, keccak256("prf.source-bound-entitlement.claim-node.v1")), Allocator.ProofMode.Required);
+    }
+    function _withdraw(uint256 index, uint256 amount) private {
+        address beneficiary = index == 0 ? ALICE : (index == 1 ? BOB : CAROL);
+        _withdrawWithRecipient(beneficiary, index, amount, beneficiary);
+    }
+    function _assertClaimAccounting() private view {
+        uint256 beneficiaries = token.balanceOf(ALICE) + token.balanceOf(BOB) + token.balanceOf(CAROL);
+        assertEq(token.balanceOf(address(reserve)) + token.balanceOf(address(allocator)) + beneficiaries, 80, "custody conservation");
+        assertEq(allocator.claimedAmount(OP) + allocator.outstandingLiability(OP), 70, "funded liability conservation");
+        assertEq(allocator.claimedCount(OP), (token.balanceOf(ALICE) == 0 ? 0 : 1) + (token.balanceOf(BOB) == 0 ? 0 : 1) + (token.balanceOf(CAROL) == 0 ? 0 : 1), "claim count");
+        assertEq(token.balanceOf(address(reserve)), 10, "restricted refund remains reserved");
+    }
+    function _claimAt(uint256 index) private {
+        _withdraw(index, index == 0 ? 35 : (index == 1 ? 21 : 14));
+        _assertClaimAccounting();
+    }
+    function _claimOrderStep(uint256 index, bytes32 executionIdentity, uint256 step) private {
+        _claimAt(index);
+        console2.log("PARTIAL_FILL_ORDER_STEP_JSON", string.concat(
+            '{"executionIdentity":"', vm.toString(executionIdentity), '","step":', vm.toString(step),
+            ',"claim":"', index == 0 ? "A" : (index == 1 ? "B" : "C"),
+            '","reserveBalance":', vm.toString(token.balanceOf(address(reserve))),
+            ',"allocatorBalance":', vm.toString(token.balanceOf(address(allocator))),
+            ',"aliceBalance":', vm.toString(token.balanceOf(ALICE)),
+            ',"bobBalance":', vm.toString(token.balanceOf(BOB)),
+            ',"carolBalance":', vm.toString(token.balanceOf(CAROL)),
+            ',"claimedAmount":', vm.toString(allocator.claimedAmount(OP)),
+            ',"outstandingLiability":', vm.toString(allocator.outstandingLiability(OP)), '}'));
+    }
+    function _logTokenTransfers(Vm.Log[] memory recorded) private view {
+        string memory transfers = "[";
+        uint256 count;
+        for (uint256 i; i < recorded.length; ++i) {
+            Vm.Log memory entry = recorded[i];
+            if (entry.emitter != address(token) || entry.topics.length != 3 || entry.topics[0] != keccak256("Transfer(address,address,uint256)")) continue;
+            if (count != 0) transfers = string.concat(transfers, ",");
+            transfers = string.concat(transfers, '{"from":"', vm.toString(address(uint160(uint256(entry.topics[1])))),
+                '","to":"', vm.toString(address(uint160(uint256(entry.topics[2])))),
+                '","amount":', vm.toString(abi.decode(entry.data, (uint256))), '}');
             ++count;
         }
         console2.log("PARTIAL_FILL_ORDER_TRANSFERS_JSON", string.concat(transfers, "]"));
