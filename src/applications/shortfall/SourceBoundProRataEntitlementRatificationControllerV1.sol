@@ -201,7 +201,9 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
     function finalizeProtectedCapital() external {
         if (!executionCallerBound || msg.sender != executionCaller) revert OnlyExecutionCaller(msg.sender);
         bytes32 operationId = IProtectedCapitalFinalizerV3(address(reserve)).scopedOperationId();
-        if (state[operationId] != State.Activated) revert InvalidState(state[operationId]);
+        if (state[operationId] != State.Activated && state[operationId] != State.CancelledRefunded) {
+            revert InvalidState(state[operationId]);
+        }
         IProtectedCapitalFinalizerV3(address(reserve)).finalizeProtectedCapital();
         state[operationId] = State.Finalized;
         emit ProtectedCapitalFinalized(operationId, address(reserve));
