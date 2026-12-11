@@ -196,7 +196,7 @@ contract SourceBoundProRataEntitlementRatificationControllerV1 {
         emit EntitlementOperationActivated(operationId, address(representation));
     }
 
-    /// @notice Finalizes a V3 reserve after its scoped claimant operation has closed or been cancelled.
+    /// @notice Finalizes a V3 reserve after its scoped claimant operation has closed.
     /// @dev The reserve verifies zero liability, no active holds and exact protected balance.
     function finalizeProtectedCapital() external {
         if (!executionCallerBound || msg.sender != executionCaller) revert OnlyExecutionCaller(msg.sender);

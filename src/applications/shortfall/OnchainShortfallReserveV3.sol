@@ -14,7 +14,7 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
     bytes32 public constant ECONOMIC_STATE_DOMAIN = keccak256("prf.economic-reserve-state.v3");
     bytes32 public constant OBSERVATION_DOMAIN = keccak256("prf.authoritative-reserve-observation.v3");
     bytes32 public constant TERMINAL_CONDITIONS = keccak256(
-        "allocator-closed-or-cancelled;zero-outstanding-liability;no-active-reserve-holds;refund-all-reserve-custody"
+        "allocator-closed;zero-outstanding-liability;no-active-reserve-holds;exact-protected-balance"
     );
 
     IERC20 public immutable override token;
@@ -387,7 +387,7 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         revert WrongOperation();
     }
 
-    /// @notice Refunds all remaining reserve custody after the scoped operation is terminal.
+    /// @notice Releases protected capital and any unsolicited reserve surplus after terminal settlement.
     function finalizeProtectedCapital() external onlyRatificationAuthority nonReentrant {
         if (finalized) revert Terminal();
         if (!ratificationAuthorityBound || policyRoot == bytes32(0)) revert InvalidRatificationAuthority();
@@ -402,9 +402,6 @@ contract OnchainShortfallReserveV3 is IOnchainShortfallReserveV2, IOnchainShortf
         if (entitlementAllocator.outstandingLiability(scopedOperationId) != 0) revert OperationNotClosed();
         uint256 reserveBefore = token.balanceOf(address(this));
         uint256 beneficiaryBefore = token.balanceOf(refundBeneficiary);
-        // Direct token donations can exceed protectedCapital. Release the
-        // protected amount and any surplus together to the immutable beneficiary
-        // so unsolicited dust cannot permanently block finalization.
         if (reserveBefore < protectedCapital) revert ProtectedBalanceMismatch();
         uint256 excess = reserveBefore - protectedCapital;
         ++availabilityRevision;

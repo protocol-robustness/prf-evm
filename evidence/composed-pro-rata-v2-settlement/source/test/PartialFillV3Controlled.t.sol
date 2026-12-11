@@ -24,8 +24,25 @@ import {IEntitlementRepresentationV1} from "../src/interfaces/IEntitlementRepres
 import {IShortfallAllocatorV2} from "../src/interfaces/IShortfallAllocatorV2.sol";
 
 contract PartialFillToken is ERC20 {
+    bool public rejectTransfers;
+    address public callbackTarget;
+    bytes public callbackData;
+    bytes public callbackReturnData;
+    bool public callbackAttempted;
+    bool public callbackSucceeded;
     constructor() ERC20("Controlled local units", "LOCAL") {}
     function mint(address to, uint256 value) external { _mint(to, value); }
+    function setRejectTransfers(bool value) external { rejectTransfers = value; }
+    function setCallback(address target, bytes calldata data) external { callbackTarget = target; callbackData = data; }
+    function transfer(address to, uint256 value) public override returns (bool) {
+        require(!rejectTransfers, "controlled transfer rejection");
+        bool transferred = super.transfer(to, value);
+        if (callbackTarget != address(0) && !callbackAttempted) {
+            callbackAttempted = true;
+            (callbackSucceeded, callbackReturnData) = callbackTarget.call(callbackData);
+        }
+        return transferred;
+    }
 }
 
 /// Test-only single-operation dispatcher. No arbitrary-call or role-changing surface.
@@ -82,7 +99,9 @@ contract PartialFillV3ControlledTest is Test {
 
     function setUp() public {
         vm.chainId(31337);
-        stage = vm.envOr("PARTIAL_FILL_STAGE", uint256(0));
+        // The ordinary test suite exercises the fully configured harness. Set
+        // PARTIAL_FILL_STAGE=0/1 only when exporting the earlier setup stages.
+        stage = vm.envOr("PARTIAL_FILL_STAGE", uint256(2));
         string memory identity = vm.readFile(string.concat(DIR, "identity.json"));
         vkey = vm.parseJsonBytes32(identity, ".vkey");
         elf = vm.parseJsonBytes32(identity, ".elf_sha256");
@@ -181,7 +200,7 @@ contract PartialFillV3ControlledTest is Test {
     }
 
     function test_ExportBootstrap() public {
-        require(stage == 0);
+        vm.skip(stage != 0, "requires PARTIAL_FILL_STAGE=0");
         string memory obj = "bootstrap";
         vm.serializeAddress(obj, "governor", address(this));
         vm.serializeAddress(obj, "token", address(token));
@@ -195,7 +214,7 @@ contract PartialFillV3ControlledTest is Test {
     }
 
     function test_ExportGenesis() public {
-        require(stage == 1);
+        vm.skip(stage != 1, "requires PARTIAL_FILL_STAGE=1");
         string memory obj = "chain";
         vm.serializeAddress(obj, "genesis", address(genesis));
         vm.serializeAddress(obj, "authority", address(authority));
@@ -203,8 +222,8 @@ contract PartialFillV3ControlledTest is Test {
         console2.log("PARTIAL_FILL_JSON", vm.serializeBytes32(obj, "authorityCodeHash", address(authority).codehash));
     }
 
-    function test_ExportWitness() public { require(stage == 2); _exportContext(); }
-    function test_ExportRecoveryWitness() public { require(stage == 2); _changeReserve(); _exportContext(); }
+    function test_ExportWitness() public { vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2"); _exportContext(); }
+    function test_ExportRecoveryWitness() public { vm.skip(stage != 2, "requires PARTIAL_FILL_STAGE=2"); _changeReserve(); _exportContext(); }
 
     function _exportContext() private {
         Commitments.PreparedOperation memory p = _prepared();
@@ -215,6 +234,7 @@ contract PartialFillV3ControlledTest is Test {
         vm.serializeAddress(obj, "reserve", address(reserve));
         vm.serializeAddress(obj, "token", address(token));
         vm.serializeAddress(obj, "allocator", address(allocator));
+        vm.serializeBytes32(obj, "prepared-operation-root", preparedRoot);
         vm.serializeBytes32(obj, "configuration-root", configurationRoot);
         vm.serializeString(obj, "configuration-epoch", "0");
         vm.serializeBytes32(obj, "source-verifier-id", verifierId);
@@ -347,6 +367,155 @@ contract PartialFillV3ControlledTest is Test {
         address beneficiary = index == 0 ? ALICE : (index == 1 ? BOB : CAROL);
         _withdrawWithRecipient(beneficiary, index, amount, beneficiary);
     }
+    function _assertClaimAccounting() private view {
+        uint256 beneficiaries = token.balanceOf(ALICE) + token.balanceOf(BOB) + token.balanceOf(CAROL);
+        assertEq(token.balanceOf(address(reserve)) + token.balanceOf(address(allocator)) + beneficiaries, 80, "custody conservation");
+        assertEq(allocator.claimedAmount(OP) + allocator.outstandingLiability(OP), 70, "funded liability conservation");
+        assertEq(allocator.claimedCount(OP), (token.balanceOf(ALICE) == 0 ? 0 : 1) + (token.balanceOf(BOB) == 0 ? 0 : 1) + (token.balanceOf(CAROL) == 0 ? 0 : 1), "claim count");
+        assertEq(token.balanceOf(address(reserve)), 10, "restricted refund remains reserved");
+    }
+    function _claimAt(uint256 index) private {
+        _withdraw(index, index == 0 ? 35 : (index == 1 ? 21 : 14));
+        _assertClaimAccounting();
+    }
+    function _claimOrderStep(uint256 index, bytes32 executionIdentity, uint256 step) private {
+        _claimAt(index);
+        console2.log("PARTIAL_FILL_ORDER_STEP_JSON", string.concat(
+            '{"executionIdentity":"', vm.toString(executionIdentity), '","step":', vm.toString(step),
+            ',"claim":"', index == 0 ? "A" : (index == 1 ? "B" : "C"),
+            '","reserveBalance":', vm.toString(token.balanceOf(address(reserve))),
+            ',"allocatorBalance":', vm.toString(token.balanceOf(address(allocator))),
+            ',"aliceBalance":', vm.toString(token.balanceOf(ALICE)),
+            ',"bobBalance":', vm.toString(token.balanceOf(BOB)),
+            ',"carolBalance":', vm.toString(token.balanceOf(CAROL)),
+            ',"claimedAmount":', vm.toString(allocator.claimedAmount(OP)),
+            ',"outstandingLiability":', vm.toString(allocator.outstandingLiability(OP)), '}'));
+    }
+    function _logTokenTransfers(Vm.Log[] memory recorded) private view {
+        string memory transfers = "[";
+        uint256 count;
+        for (uint256 i; i < recorded.length; ++i) {
+            Vm.Log memory entry = recorded[i];
+            if (entry.emitter != address(token) || entry.topics.length != 3 || entry.topics[0] != keccak256("Transfer(address,address,uint256)")) continue;
+            if (count != 0) transfers = string.concat(transfers, ",");
+            transfers = string.concat(transfers, '{"from":"', vm.toString(address(uint160(uint256(entry.topics[1])))),
+                '","to":"', vm.toString(address(uint160(uint256(entry.topics[2])))),
+                '","amount":', vm.toString(abi.decode(entry.data, (uint256))), '}');
+            ++count;
+        }
+        console2.log("PARTIAL_FILL_ORDER_TRANSFERS_JSON", string.concat(transfers, "]"));
+    }
+    function _runClaimPermutation(uint8 first, uint8 second, uint8 third, string memory order) private {
+        _assure(); _fund(); _activate();
+        _assertClaimAccounting();
+        bytes32 executionIdentity = keccak256(abi.encode("partial-fill-v3-claim-order.v1", OP, order));
+        vm.recordLogs();
+        _claimOrderStep(first, executionIdentity, 1);
+        _claimOrderStep(second, executionIdentity, 2);
+        _claimOrderStep(third, executionIdentity, 3);
+        assertEq(token.balanceOf(ALICE), 35);
+        assertEq(token.balanceOf(BOB), 21);
+        assertEq(token.balanceOf(CAROL), 14);
+        assertEq(uint8(allocator.entitlementOperation(OP).state), uint8(IShortfallAllocatorV2.State.Closed));
+        operator.finalizeProtectedCapital();
+        assertEq(token.balanceOf(address(reserve)), 0);
+        assertEq(token.balanceOf(CAROL), 24, "restricted 10-unit refund remains payable to committed recipient");
+        assertTrue(reserve.finalized());
+        assertEq(uint8(ratification.state(OP)), uint8(Ratification.State.Finalized));
+        _logTokenTransfers(vm.getRecordedLogs());
+        bytes32 terminalProjection = keccak256(abi.encode(
+            token.balanceOf(address(reserve)), token.balanceOf(address(allocator)), token.balanceOf(ALICE),
+            token.balanceOf(BOB), token.balanceOf(CAROL), allocator.claimedAmount(OP), allocator.claimedCount(OP),
+            allocator.outstandingLiability(OP), uint8(allocator.entitlementOperation(OP).state), reserve.finalized()
+        ));
+        console2.log("PARTIAL_FILL_ORDER_JSON", string.concat(
+            '{"order":"', order, '","executionIdentity":"', vm.toString(executionIdentity),
+            '","terminalProjectionRoot":"', vm.toString(terminalProjection),
+            '","claimedAmount":', vm.toString(allocator.claimedAmount(OP)),
+            ',"claimedCount":', vm.toString(allocator.claimedCount(OP)),
+            ',"outstandingLiability":', vm.toString(allocator.outstandingLiability(OP)),
+            ',"reserveBalance":', vm.toString(token.balanceOf(address(reserve))),
+            ',"allocatorBalance":', vm.toString(token.balanceOf(address(allocator))), '}'));
+    }
+
+    function test_ClaimOrder_ABC() public { _runClaimPermutation(0, 1, 2, "ABC"); }
+    function test_ClaimOrder_ACB() public { _runClaimPermutation(0, 2, 1, "ACB"); }
+    function test_ClaimOrder_BAC() public { _runClaimPermutation(1, 0, 2, "BAC"); }
+    function test_ClaimOrder_BCA() public { _runClaimPermutation(1, 2, 0, "BCA"); }
+    function test_ClaimOrder_CAB() public { _runClaimPermutation(2, 0, 1, "CAB"); }
+    function test_ClaimOrder_CBA() public { _runClaimPermutation(2, 1, 0, "CBA"); }
+
+    function test_CompetingSameEntitlementClaimsConsumeOnceAndKeepCommittedRecipient() public {
+        _assure(); _fund(); _activate();
+        _withdrawWithRecipient(address(0xA11CE), 0, 35, ALICE);
+        bytes32 beforeReplay = _digest();
+        vm.expectRevert(abi.encodeWithSelector(Allocator.EntitlementAlreadyConsumed.selector, uint256(0)));
+        _withdrawWithRecipient(address(0xB0B), 0, 35, ALICE);
+        assertEq(_digest(), beforeReplay, "losing competing claim changed state");
+        assertTrue(allocator.consumed(OP, 0));
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"same-entitlement-second-caller\",\"revert\":\"EntitlementAlreadyConsumed(index=0)\",\"stateUnchanged\":true}");
+        assertEq(token.balanceOf(ALICE), 35);
+        _claimAt(1); _claimAt(2);
+        operator.finalizeProtectedCapital();
+    }
+
+    function test_FailedTransferThenUnrelatedClaimsAndRetry() public {
+        _assure(); _fund(); _activate();
+        bytes32 executionIdentity = keccak256(abi.encode("partial-fill-v3-adversarial-order.v1", OP, "failed-A-then-BCA"));
+        vm.recordLogs();
+        token.setRejectTransfers(true);
+        bytes32 beforeFailure = _digest();
+        vm.expectRevert(bytes("controlled transfer rejection"));
+        _withdraw(0, 35);
+        assertEq(_digest(), beforeFailure, "failed transfer changed claim state");
+        assertFalse(allocator.consumed(OP, 0));
+        console2.log("PARTIAL_FILL_ADVERSARIAL_JSON", "{\"case\":\"failed-transfer\",\"reason\":\"controlled transfer rejection\",\"stateUnchanged\":true}");
+        token.setRejectTransfers(false);
+        _claimOrderStep(1, executionIdentity, 1);
+        _claimOrderStep(2, executionIdentity, 2);
+        _claimOrderStep(0, executionIdentity, 3);
+        operator.finalizeProtectedCapital();
+        assertEq(token.balanceOf(ALICE), 35);
+        assertEq(allocator.outstandingLiability(OP), 0);
+        assertEq(uint8(allocator.entitlementOperation(OP).state), uint8(IShortfallAllocatorV2.State.Closed));
+        _logTokenTransfers(vm.getRecordedLogs());
+        bytes32 terminalProjection = keccak256(abi.encode(
+            token.balanceOf(address(reserve)), token.balanceOf(address(allocator)), token.balanceOf(ALICE),
+            token.balanceOf(BOB), token.balanceOf(CAROL), allocator.claimedAmount(OP), allocator.claimedCount(OP),
+            allocator.outstandingLiability(OP), uint8(allocator.entitlementOperation(OP).state), reserve.finalized()
+        ));
+        console2.log("PARTIAL_FILL_ADVERSARIAL_TERMINAL_JSON", string.concat(
+            '{"executionIdentity":"', vm.toString(executionIdentity),
+            '","terminalProjectionRoot":"', vm.toString(terminalProjection),
+            '","claimedAmount":', vm.toString(allocator.claimedAmount(OP)),
+            ',"claimedCount":', vm.toString(allocator.claimedCount(OP)),
+            ',"outstandingLiability":', vm.toString(allocator.outstandingLiability(OP)), '}'));
+    }
+
+    function test_ReentrantCrossEntitlementClaimIsBlockedAndCanRetry() public {
+        _assure(); _fund(); _activate();
+        bytes memory claimB = bytes("claim-b");
+        Allocator.EntitlementOpening memory openingB = Allocator.EntitlementOpening(
+            1, claimB, BOB, 21, bytes32(uint256(0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb))
+        );
+        bytes memory callback = abi.encodeCall(allocator.withdraw, (
+            OP, openingB, _path(_roots(".evm-entitlement-commitments"), 1, keccak256("prf.source-bound-entitlement.table-node.v1")),
+            true, _path(_roots(".allocation-claim-leaves"), 1, keccak256("prf.source-bound-entitlement.claim-node.v1")),
+            Allocator.ProofMode.Required
+        ));
+        token.setCallback(address(allocator), callback);
+        _claimAt(0);
+        assertTrue(token.callbackAttempted());
+        assertFalse(token.callbackSucceeded(), "cross-entitlement callback bypassed reentrancy guard");
+        assertEq(keccak256(token.callbackReturnData()), keccak256(abi.encodeWithSelector(Allocator.Reentrant.selector)));
+        assertFalse(allocator.consumed(OP, 1), "blocked callback consumed the other entitlement");
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"cross-entitlement-reentrancy\",\"revert\":\"Reentrant()\",\"stateUnchangedForTarget\":true}");
+        _claimAt(1);
+        _claimAt(2);
+        assertEq(token.balanceOf(ALICE), 35);
+        assertEq(token.balanceOf(BOB), 21);
+        assertEq(token.balanceOf(CAROL), 14);
+    }
     function _logAccountingState(string memory stageName) private view {
         console2.log("PARTIAL_FILL_V3_ACCOUNTING_STATE_JSON", string.concat(
             '{"stage":"', stageName,
@@ -422,22 +591,26 @@ contract PartialFillV3ControlledTest is Test {
     }
     function test_RejectUnauthorizedAndPrematureProtectedFinalization() public {
         bytes32 before = _digest();
-        vm.prank(address(0xBAD)); vm.expectRevert(); operator.finalizeProtectedCapital();
+        vm.prank(address(0xBAD)); vm.expectRevert(bytes("unauthorized operator")); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"unauthorized-finalization\",\"revert\":\"unauthorized operator\",\"stateUnchanged\":true}");
         _assure(); _fund(); _activate();
-        before = _digest(); vm.expectRevert(); operator.finalizeProtectedCapital();
+        before = _digest(); vm.expectRevert(Reserve.OperationNotClosed.selector); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-before-first-claim\",\"revert\":\"OperationNotClosed()\",\"stateUnchanged\":true}");
         _withdraw(0,35); _withdraw(1,21);
-        before = _digest(); vm.expectRevert(); operator.finalizeProtectedCapital();
+        before = _digest(); vm.expectRevert(Reserve.OperationNotClosed.selector); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-with-unclaimed-entitlement\",\"revert\":\"OperationNotClosed()\",\"stateUnchanged\":true}");
         _withdraw(2,14);
         operator.finalizeProtectedCapital();
         assertTrue(reserve.finalized());
         assertEq(uint8(ratification.state(OP)), uint8(Ratification.State.Finalized));
         assertEq(token.balanceOf(CAROL),24);
         assertEq(token.balanceOf(address(reserve)),0);
-        before = _digest(); vm.expectRevert(); operator.finalizeProtectedCapital();
+        before = _digest(); vm.expectRevert(abi.encodeWithSelector(Ratification.InvalidState.selector, Ratification.State.Finalized)); operator.finalizeProtectedCapital();
         assertEq(_digest(),before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"finalize-replay\",\"revert\":\"InvalidState(Finalized)\",\"stateUnchanged\":true}");
     }
 
     function test_RejectProofPublicValueSubstitution() public {
@@ -476,8 +649,9 @@ contract PartialFillV3ControlledTest is Test {
     function test_RejectUnauthorizedRecipientSubstitution() public {
         _assure(); _fund(); _activate();
         bytes32 before = _digest();
-        vm.expectRevert(); _withdrawWithRecipient(ALICE, 0, 35, address(0xBAD));
+        vm.expectRevert(Allocator.InvalidTableProof.selector); _withdrawWithRecipient(ALICE, 0, 35, address(0xBAD));
         assertEq(_digest(), before);
+        console2.log("PARTIAL_FILL_NEGATIVE_JSON", "{\"case\":\"recipient-substitution\",\"revert\":\"InvalidTableProof()\",\"stateUnchanged\":true}");
         assertEq(token.balanceOf(ALICE), 0);
         assertEq(token.balanceOf(address(0xBAD)), 0);
         assertEq(allocator.outstandingLiability(OP), 70);
